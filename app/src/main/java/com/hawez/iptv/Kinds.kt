@@ -77,7 +77,7 @@ object Kinds {
             k.connectTimeout = 6000
             k.readTimeout = 6000
             k.instanceFollowRedirects = false
-            k.setRequestProperty("User-Agent", c?.agent?.ifEmpty { null } ?: "Mozilla/5.0")
+            k.setRequestProperty("User-Agent", c?.agent?.ifEmpty { null } ?: "VLC/3.0.20 LibVLC/3.0.20")
             if (c != null && c.referer.isNotEmpty()) k.setRequestProperty("Referer", c.referer)
             try {
                 val code = k.responseCode

@@ -30,7 +30,7 @@ import coil.load
 import kotlin.math.roundToInt
 
 // What the channels' servers are told the player is, unless a channel names something else (M3u.kt).
-private const val AGENT = "Mozilla/5.0"
+private const val AGENT = "VLC/3.0.20 LibVLC/3.0.20"
 
 // The video side of the screen: the player, the channel info bar,
 // the radio card and the watermark. MainActivity adds the channel list.

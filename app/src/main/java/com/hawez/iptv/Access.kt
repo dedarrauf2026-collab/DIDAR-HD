@@ -125,7 +125,7 @@ object Access {
         val c = URL(u).openConnection()
         c.connectTimeout = 15000
         c.readTimeout = 30000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+        c.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
         val ours = api.isNotEmpty() && u.startsWith(api)
         val q = if (ours) Uri.parse(u) else null
         val dev = q?.getQueryParameter("device") ?: ""
