@@ -58,7 +58,7 @@ internal fun MainActivity.load(first: Boolean = false) {
         } catch (e: Exception) {
             runOnUiThread {
                 ChannelSearch.failed()
-                say(getString(R.string.load_failed))
+                say(getString(R.string.load_failed) + (e.message?.takeIf { it.startsWith("list:") }?.let { " ($it)" } ?: ""))
                 if (shown.isEmpty() && fullscreen) setFullscreen(false)
             }
         }

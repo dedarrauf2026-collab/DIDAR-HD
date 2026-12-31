@@ -70,34 +70,45 @@ object Sources {
     }
 
     private fun form(a: Activity, title: String, hints: List<String>, ok: (List<String>) -> Unit) {
-        val box = LinearLayout(a)
-        box.orientation = LinearLayout.VERTICAL
-        val pad = (20 * a.resources.displayMetrics.density).toInt()
-        box.setPadding(pad, 0, pad, 0)
+        val box = column(a)
         val fields = hints.map { h ->
             val e = EditText(a)
             e.hint = h
             e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             e.setSingleLine()
             e.textDirection = View.TEXT_DIRECTION_LTR
-            box.addView(e)
+            e.setTextColor(android.graphics.Color.WHITE)
+            e.setHintTextColor(android.graphics.Color.parseColor("#88FFFFFF"))
+            e.setBackgroundResource(R.drawable.glass_row)
+            e.setPadding(dp(a, 16), dp(a, 12), dp(a, 16), dp(a, 12))
+            box.addView(e, under(a, 10))
             e
         }
-        AlertDialog.Builder(a).setTitle(title).setView(box)
-            .setNegativeButton(a.getString(R.string.cancel), null)
-            .setPositiveButton(a.getString(R.string.act_button)) { _, _ ->
-                val v = fields.map { it.text.toString().trim() }
-                if (v.all { it.isNotEmpty() }) ok(v)
-            }.show()
+        val d = glass(a, title, box)
+        box.addView(row(a, a.getString(R.string.act_button), "#FFD400") {
+            val v = fields.map { it.text.toString().trim() }
+            if (v.all { it.isNotEmpty() }) {
+                d.dismiss()
+                ok(v)
+            }
+        }, under(a, 16))
+        box.addView(row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }, under(a, 10))
+        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        d.show()
+        fit(a, d)
+        fields[0].requestFocus()
     }
 
     private fun http(s: String) = (if (s.startsWith("http", true)) s else "http://$s").trimEnd('/')
 
     // All the ways to add a source, in one list. [chosen] runs when one of them is picked.
     fun menu(a: Activity, chosen: () -> Unit, done: () -> Unit) {
-        val names = arrayOf("لینکی M3U", "Xtream Codes", "MAC Portal", "فایلی M3U", "ناردن بە QR")
-        AlertDialog.Builder(a).setTitle("زیادکردنی سەرچاوە")
-            .setItems(names) { _, i ->
+        val names = listOf("لینکی M3U", "Xtream Codes", "MAC Portal", "فایلی M3U", "ناردن بە QR")
+        val box = column(a)
+        val d = glass(a, "زیادکردنی سەرچاوە", box)
+        val rows = names.mapIndexed { i, name ->
+            row(a, name) {
+                d.dismiss()
                 chosen()
                 when (i) {
                     0 -> link(a, done)
@@ -107,8 +118,75 @@ object Sources {
                     else -> qr(a, done)
                 }
             }
-            .setNegativeButton(a.getString(R.string.cancel), null)
-            .show()
+        }
+        rows.forEach { box.addView(it, under(a, 10)) }
+        box.addView(row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }, under(a, 16))
+        d.show()
+        fit(a, d)
+        rows[0].requestFocus()
+    }
+
+    // The look of the app's own windows: its dark blue, with rows of glass on it.
+    private fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
+
+    private fun column(a: Activity): LinearLayout {
+        val c = LinearLayout(a)
+        c.orientation = LinearLayout.VERTICAL
+        return c
+    }
+
+    private fun under(a: Activity, top: Int): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        p.topMargin = dp(a, top)
+        return p
+    }
+
+    private fun label(a: Activity, s: String, sp: Float, color: String): android.widget.TextView {
+        val t = android.widget.TextView(a)
+        t.text = s
+        t.textSize = sp
+        t.setTextColor(android.graphics.Color.parseColor(color))
+        t.gravity = android.view.Gravity.CENTER
+        Fonts.fit(t)
+        return t
+    }
+
+    private fun row(a: Activity, s: String, color: String = "#FFFFFF", tap: () -> Unit): android.widget.TextView {
+        val t = label(a, s, 17f, color)
+        t.setBackgroundResource(R.drawable.glass_row)
+        t.minHeight = dp(a, 52)
+        t.setPadding(dp(a, 16), dp(a, 10), dp(a, 16), dp(a, 10))
+        t.isFocusable = true
+        t.isClickable = true
+        t.setOnClickListener { tap() }
+        return t
+    }
+
+    private fun glass(a: Activity, title: String, body: LinearLayout): android.app.Dialog {
+        val d = android.app.Dialog(a)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val panel = column(a)
+        panel.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val back = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(android.graphics.Color.parseColor("#F207163A"), android.graphics.Color.parseColor("#F20B2F7A"), android.graphics.Color.parseColor("#F20E5A8F"))
+        )
+        back.cornerRadius = dp(a, 28).toFloat()
+        back.setStroke(dp(a, 1), android.graphics.Color.parseColor("#55FFFFFF"))
+        panel.background = back
+        panel.setPadding(dp(a, 22), dp(a, 18), dp(a, 22), dp(a, 18))
+        panel.addView(label(a, title, 20f, "#FFFFFF"), under(a, 0))
+        panel.addView(body, under(a, 6))
+        val scroll = android.widget.ScrollView(a)
+        scroll.addView(panel)
+        d.setContentView(scroll)
+        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        return d
+    }
+
+    private fun fit(a: Activity, d: android.app.Dialog) {
+        val width = minOf(a.resources.displayMetrics.widthPixels - dp(a, 32), dp(a, 420))
+        d.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun link(a: Activity, done: () -> Unit) {

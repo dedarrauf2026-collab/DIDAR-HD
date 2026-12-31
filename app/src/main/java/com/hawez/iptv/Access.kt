@@ -154,9 +154,10 @@ object Access {
         // Some providers refuse our server: it then only checks the code and names the list, and the app takes it itself.
         val direct = if (ours) c.getHeaderField("x-direct")?.trim() else null
         if (!direct.isNullOrEmpty()) {
-            val list = fetch(direct)
-            if (!list.contains("#EXTINF")) throw IOException("not a list")
             expires = c.getHeaderField("x-expires")?.trim()?.ifEmpty { null }
+            // The days left are kept at once: they show even when the list itself cannot be taken.
+            app?.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)?.edit()?.putString("expires", expires)?.apply()
+            val list = fromProvider(direct)
             return list
         }
         val text = if (ours && t != null && c.getHeaderField("x-sealed") == "1") Seal.open(c.getInputStream().use { it.readBytes() }, dev, t)
@@ -171,6 +172,51 @@ object Access {
         }
         if (ours) c.getHeaderField("x-paid")?.let { paid = it.trim() == "1" }
         return text
+    }
+
+    // The list from the provider itself. Some refuse one kind of caller and take another, so a few are tried;
+    // a move from http to https (or back) is followed by hand. What went wrong is said without the address,
+    // which holds the name and password.
+    private fun fromProvider(link: String): String {
+        var why = ""
+        val callers = listOf(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+            "IPTVSmartersPro",
+            "VLC/3.0.20 LibVLC/3.0.20"
+        )
+        for (caller in callers) {
+            try {
+                var u = URL(link)
+                var moves = 0
+                while (true) {
+                    val c = u.openConnection() as HttpURLConnection
+                    c.connectTimeout = 15000
+                    c.readTimeout = 60000
+                    c.instanceFollowRedirects = false
+                    c.setRequestProperty("User-Agent", caller)
+                    c.setRequestProperty("Accept", "*/*")
+                    try {
+                        val status = c.responseCode
+                        val next = c.getHeaderField("Location")
+                        if (status in 300..399 && next != null && moves < 5) {
+                            u = URL(u, next)
+                            moves++
+                            continue
+                        }
+                        if (status != 200) { why = "HTTP $status"; break }
+                        val text = c.inputStream.bufferedReader().use { it.readText() }
+                        if (text.contains("#EXTINF")) return text
+                        why = if (text.isBlank()) "empty" else "not a list"
+                        break
+                    } finally {
+                        c.disconnect()
+                    }
+                }
+            } catch (e: Exception) {
+                why = e.javaClass.simpleName
+            }
+        }
+        throw IOException("list: $why")
     }
 
     // The first letters of this device's key. The admin page shows the same letters for a code in use.
