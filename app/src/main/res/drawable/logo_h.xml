@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The DIDAR mark alone, with no shape behind it: the letter H as two bars with a play mark between them.
+     It is drawn over the video in the top right corner of the screen. The thin dark line around it keeps it
+     readable on a bright picture. For another size change width and height together (width = height x 1.075). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="21.5dp"
+    android:height="20dp"
+    android:viewportWidth="256"
+    android:viewportHeight="238">
+    <path android:fillType="evenOdd" android:strokeColor="#73000000" android:strokeWidth="16" android:pathData="M12.0 12.0H137.0A107.0 107.0 0 0 1 137.0 226.0H12.0ZM52.0 52.0H137.0A67.0 67.0 0 0 1 137.0 186.0H52.0Z" />
+    <path android:strokeColor="#73000000" android:strokeWidth="28" android:strokeLineJoin="round" android:pathData="M101.96 84.9L163.96 119L101.96 153.1z" />
+    <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M12.0 12.0H137.0A107.0 107.0 0 0 1 137.0 226.0H12.0ZM52.0 52.0H137.0A67.0 67.0 0 0 1 137.0 186.0H52.0Z" />
+    <path android:fillColor="#FFD400" android:strokeColor="#FFD400" android:strokeWidth="12" android:strokeLineJoin="round" android:pathData="M101.96 84.9L163.96 119L101.96 153.1z" />
+</vector>

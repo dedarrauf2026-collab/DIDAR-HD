@@ -1,0 +1,13 @@
+{
+  "url": "https://raw.githubusercontent.com/hawezsangawey/HawezHDVIP/refs/heads/main/HawezHDVIP",
+  "devices": {
+    "0000-0000-0001": { "name": "نموونە ١", "expires": "2027-12-04" }
+  },
+  "HAWEZ-1234": {
+    "url": "https://raw.githubusercontent.com/hawezsangawey/HawezHDVIP/refs/heads/main/HawezHDVIP"
+  },
+  "FREE-2027": {
+    "url": "https://raw.githubusercontent.com/hawezsangawey/HawezHDVIP/refs/heads/main/HawezHDVIP",
+    "expires": "2027-01-31"
+  }
+}
