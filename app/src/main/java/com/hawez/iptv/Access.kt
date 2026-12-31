@@ -151,6 +151,14 @@ object Access {
                 if (status == 403) throw IOException("HTTP 403")
             }
         }
+        // Some providers refuse our server: it then only checks the code and names the list, and the app takes it itself.
+        val direct = if (ours) c.getHeaderField("x-direct")?.trim() else null
+        if (!direct.isNullOrEmpty()) {
+            val list = fetch(direct)
+            if (!list.contains("#EXTINF")) throw IOException("not a list")
+            expires = c.getHeaderField("x-expires")?.trim()?.ifEmpty { null }
+            return list
+        }
         val text = if (ours && t != null && c.getHeaderField("x-sealed") == "1") Seal.open(c.getInputStream().use { it.readBytes() }, dev, t)
         else c.getInputStream().bufferedReader().use { it.readText() }
         // A page in place of a list (an error page from Cloudflare, say) is not kept over the list the app has.

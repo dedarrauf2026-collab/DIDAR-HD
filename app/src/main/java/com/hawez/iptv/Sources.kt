@@ -93,6 +93,29 @@ object Sources {
 
     private fun http(s: String) = (if (s.startsWith("http", true)) s else "http://$s").trimEnd('/')
 
+    // All the ways to add a source, in one list. [chosen] runs when one of them is picked.
+    fun menu(a: Activity, chosen: () -> Unit, done: () -> Unit) {
+        val names = arrayOf("لینکی M3U", "Xtream Codes", "MAC Portal", "فایلی M3U", "ناردن بە QR")
+        AlertDialog.Builder(a).setTitle("زیادکردنی سەرچاوە")
+            .setItems(names) { _, i ->
+                chosen()
+                when (i) {
+                    0 -> link(a, done)
+                    1 -> xtream(a, done)
+                    2 -> portal(a, done)
+                    3 -> pick(a, done)
+                    else -> qr(a, done)
+                }
+            }
+            .setNegativeButton(a.getString(R.string.cancel), null)
+            .show()
+    }
+
+    private fun link(a: Activity, done: () -> Unit) {
+        reload = done
+        form(a, "لینکی M3U", listOf("http://server/list.m3u")) { v -> use(a, http(v[0])) }
+    }
+
     fun xtream(a: Activity, done: () -> Unit) {
         reload = done
         form(a, "Xtream Codes", listOf("http://server:port", "Username", "Password")) { v ->

@@ -67,10 +67,7 @@ internal fun SettingsScreen.account() {
     right.addView(dev, lp())
     right.addView(button("نوێکردنەوەی لیستی کەناڵەکان", 'y') { dialog.dismiss(); onRefresh() }, lp(top = 8f))
     right.addView(button("گۆڕینی کۆدی چالاککردن") { dialog.dismiss(); onCode() }, lp(top = 8f))
-    right.addView(button("فایلی M3U") { dialog.dismiss(); Sources.pick(a, onRefresh) }, lp(top = 8f))
-    right.addView(button("Xtream Codes") { dialog.dismiss(); Sources.xtream(a, onRefresh) }, lp(top = 8f))
-    right.addView(button("MAC Portal") { dialog.dismiss(); Sources.portal(a, onRefresh) }, lp(top = 8f))
-    right.addView(button("ناردن بە QR") { dialog.dismiss(); Sources.qr(a, onRefresh) }, lp(top = 8f))
+    right.addView(button("زیادکردنی سەرچاوە") { Sources.menu(a, { dialog.dismiss() }, onRefresh) }, lp(top = 8f))
     right.addView(button("گەڕاندنەوەی ڕیزبەندی کەناڵەکان") { dialog.dismiss(); onResetOrder() }, lp(top = 8f))
     add(pair(left, right), 12f)
 }
