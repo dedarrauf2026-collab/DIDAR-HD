@@ -82,6 +82,38 @@ class ActivationScreen(
         return b
     }
 
+    private fun xtream(done: (String) -> Unit) {
+        val box = LinearLayout(a)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(px(20), px(8), px(20), 0)
+        fun field(hint: String, type: Int): EditText {
+            val e = EditText(a)
+            e.hint = hint
+            e.inputType = InputType.TYPE_CLASS_TEXT or type
+            e.setSingleLine()
+            e.textDirection = View.TEXT_DIRECTION_LTR
+            box.addView(e)
+            return e
+        }
+        val host = field("http://server:port", InputType.TYPE_TEXT_VARIATION_URI)
+        val user = field("Username", InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val pass = field("Password", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+        android.app.AlertDialog.Builder(a)
+            .setTitle("Xtream Codes")
+            .setView(box)
+            .setNegativeButton(a.getString(R.string.cancel), null)
+            .setPositiveButton(a.getString(R.string.act_button)) { _, _ ->
+                var h = host.text.toString().trim().trimEnd('/')
+                val u = user.text.toString().trim()
+                val w = pass.text.toString().trim()
+                if (h.isNotEmpty() && u.isNotEmpty() && w.isNotEmpty()) {
+                    if (!h.startsWith("http", ignoreCase = true)) h = "http://$h"
+                    done("$h/get.php?username=${android.net.Uri.encode(u)}&password=${android.net.Uri.encode(w)}&type=m3u_plus&output=ts")
+                }
+            }
+            .show()
+    }
+
     fun show() {
         val dialog = Dialog(a)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -167,6 +199,13 @@ class ActivationScreen(
         val buttonsAt = LinearLayout.LayoutParams(fill, wrap)
         buttonsAt.topMargin = px(14)
         card.addView(buttons, buttonsAt)
+
+        // Xtream Codes: server, name and password make the address of the list.
+        val xt = button("Xtream Codes", "#26FFFFFF", "#FFFFFF")
+        xt.setOnClickListener { xtream { url -> dialog.dismiss(); onCode(url) } }
+        val xtAt = LinearLayout.LayoutParams(fill, wrap)
+        xtAt.topMargin = px(10)
+        card.addView(xt, xtAt)
 
         // The device's letters are the ones the admin page shows for a code in use.
         val version = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
