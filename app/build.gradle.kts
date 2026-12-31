@@ -27,7 +27,7 @@ android {
     namespace = "com.hawez.iptv"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.hawez.iptv"
+        applicationId = "com.didar.hd"
         minSdk = 21
         targetSdk = 34
         versionCode = buildNumber
