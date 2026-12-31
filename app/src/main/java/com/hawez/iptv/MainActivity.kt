@@ -256,6 +256,12 @@ class MainActivity : PlayerScreen() {
     private fun settings(at: Int) = SettingsScreen(this, prefs(), { load() }, { askCode() }, { resetOrder() },
         { applySettings(); regroup() }, { master.map { it.group }.distinct() }).also { it.start = at }.show()
 
+    override fun onActivityResult(req: Int, res: Int, data: android.content.Intent?) {
+        super.onActivityResult(req, res, data)
+        val uri = data?.data
+        if (req == Sources.PICK && res == android.app.Activity.RESULT_OK && uri != null) Sources.picked(this, uri)
+    }
+
     fun toggleRadio() {
         val target = !radioMode
         if (target && master.none { isRadio(it) }) {

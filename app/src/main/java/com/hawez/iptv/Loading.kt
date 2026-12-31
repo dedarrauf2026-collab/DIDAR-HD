@@ -32,9 +32,13 @@ internal fun MainActivity.load(first: Boolean = false) {
     if (code.isEmpty() && direct.isEmpty()) return
     Thread {
         try {
-            val playlistUrl = if (code.isNotEmpty()) Access.resolve(this, code) else direct
-            val text = Access.fetch(playlistUrl)
-            p.edit().putString("expires", Access.expires).apply()
+            val own = code.isEmpty() && (direct.startsWith("file:") || direct.startsWith("mac:"))
+            val text = when {
+                own && direct.startsWith("file:") -> java.io.File(filesDir, "own.m3u").readText()
+                own -> Sources.mac(this)
+                else -> Access.fetch(if (code.isNotEmpty()) Access.resolve(this, code) else direct)
+            }
+            p.edit().putString("expires", if (own) null else Access.expires).apply()
             val parsed = if (first && Quick.same(text)) null else {
                 cacheFile.writeText(text)
                 M3u.parse(text, getString(R.string.other_group))

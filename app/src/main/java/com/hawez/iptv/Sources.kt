@@ -1,0 +1,239 @@
+package com.hawez.iptv
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import java.util.UUID
+
+// The user's own sources of channels: an M3U file, Xtream Codes, a MAC portal, or one sent from a phone by QR.
+object Sources {
+    const val PICK = 7001
+    private const val PORT = 8765
+    private var server: ServerSocket? = null
+    private var token = ""
+    private var reload: () -> Unit = {}
+
+    // The MAC portal in use.
+    private var api = ""
+    private var mac = ""
+    private var bearer = ""
+    @Volatile
+    private var cmds = listOf<String>()
+
+    private fun prefs(c: Context) = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
+
+    private fun use(a: Activity, url: String) {
+        prefs(a).edit().putString("url", url).putString("code", "").remove("expires").apply()
+        a.runOnUiThread { reload() }
+    }
+
+    private fun say(a: Activity, s: String) = a.runOnUiThread { Toast.makeText(a, s, Toast.LENGTH_LONG).show() }
+
+    private fun isList(t: String) = t.contains("#EXTINF")
+
+    private fun save(a: Activity, text: String): Boolean {
+        if (!isList(text)) { say(a, "ئەمە فایلی M3U نییە"); return false }
+        File(a.filesDir, "own.m3u").writeText(text)
+        use(a, "file:own")
+        return true
+    }
+
+    fun pick(a: Activity, done: () -> Unit) {
+        reload = done
+        val i = Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+        try { a.startActivityForResult(i, PICK) } catch (_: Exception) { say(a, "ئەم ئامێرە فایل هەڵبژێری نییە، QR بەکاربهێنە") }
+    }
+
+    fun picked(a: Activity, uri: Uri) {
+        Thread {
+            try {
+                save(a, a.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
+            } catch (_: Exception) { say(a, "فایلەکە نەخوێنرایەوە") }
+        }.start()
+    }
+
+    private fun form(a: Activity, title: String, hints: List<String>, ok: (List<String>) -> Unit) {
+        val box = LinearLayout(a)
+        box.orientation = LinearLayout.VERTICAL
+        val pad = (20 * a.resources.displayMetrics.density).toInt()
+        box.setPadding(pad, 0, pad, 0)
+        val fields = hints.map { h ->
+            val e = EditText(a)
+            e.hint = h
+            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            e.setSingleLine()
+            e.textDirection = View.TEXT_DIRECTION_LTR
+            box.addView(e)
+            e
+        }
+        AlertDialog.Builder(a).setTitle(title).setView(box)
+            .setNegativeButton(a.getString(R.string.cancel), null)
+            .setPositiveButton(a.getString(R.string.act_button)) { _, _ ->
+                val v = fields.map { it.text.toString().trim() }
+                if (v.all { it.isNotEmpty() }) ok(v)
+            }.show()
+    }
+
+    private fun http(s: String) = (if (s.startsWith("http", true)) s else "http://$s").trimEnd('/')
+
+    fun xtream(a: Activity, done: () -> Unit) {
+        reload = done
+        form(a, "Xtream Codes", listOf("http://server:port", "Username", "Password")) { v ->
+            use(a, "${http(v[0])}/get.php?username=${Uri.encode(v[1])}&password=${Uri.encode(v[2])}&type=m3u_plus&output=ts")
+        }
+    }
+
+    fun portal(a: Activity, done: () -> Unit) {
+        reload = done
+        form(a, "MAC Portal", listOf("http://server:port/c/", "00:1A:79:XX:XX:XX")) { v ->
+            prefs(a).edit().putString("portal", http(v[0])).putString("mac", v[1].uppercase()).apply()
+            use(a, "mac:portal")
+        }
+    }
+
+    private fun ask(query: String): JSONObject {
+        val c = URL("$api?$query&JsHttpRequest=1-xml").openConnection() as HttpURLConnection
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3")
+        c.setRequestProperty("X-User-Agent", "Model: MAG250; Link: WiFi")
+        c.setRequestProperty("Cookie", "mac=${Uri.encode(mac)}; stb_lang=en; timezone=Asia%2FBaghdad")
+        if (bearer.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $bearer")
+        try { return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
+    }
+
+    // The channel list of the MAC portal, as an M3U. Each address points back here, where the real link is asked for.
+    fun mac(c: Context): String {
+        val p = prefs(c)
+        val base = (p.getString("portal", "") ?: "").trimEnd('/').removeSuffix("/c")
+        api = if (base.endsWith("stalker_portal")) "$base/server/load.php" else "$base/portal.php"
+        mac = p.getString("mac", "") ?: ""
+        bearer = ""
+        bearer = ask("type=stb&action=handshake").getJSONObject("js").getString("token")
+        ask("type=stb&action=get_profile")
+        val groups = HashMap<String, String>()
+        val g = ask("type=itv&action=get_genres").getJSONArray("js")
+        for (i in 0 until g.length()) g.getJSONObject(i).let { groups[it.optString("id")] = it.optString("title") }
+        val list = ask("type=itv&action=get_all_channels").getJSONObject("js").getJSONArray("data")
+        start()
+        val out = StringBuilder("#EXTM3U\n")
+        val found = ArrayList<String>()
+        for (i in 0 until list.length()) {
+            val o = list.getJSONObject(i)
+            val name = o.optString("name").replace("\n", " ")
+            val group = (groups[o.optString("tv_genre_id")] ?: "").replace("\"", "'")
+            val logo = o.optString("logo").takeIf { it.startsWith("http") } ?: ""
+            out.append("#EXTINF:-1 tvg-logo=\"$logo\" group-title=\"$group\",$name\n")
+            out.append("http://127.0.0.1:$PORT/p/${found.size}\n")
+            found.add(o.optString("cmd"))
+        }
+        cmds = found
+        return out.toString()
+    }
+
+    @Synchronized
+    private fun start() {
+        if (server != null) return
+        val s = ServerSocket(PORT)
+        server = s
+        Thread {
+            while (!s.isClosed) {
+                val k = try { s.accept() } catch (_: Exception) { break }
+                Thread { try { k.use { serve(it) } } catch (_: Exception) {} }.start()
+            }
+        }.start()
+    }
+
+    private var owner: Activity? = null
+
+    private fun line(i: InputStream): String {
+        val b = StringBuilder()
+        while (b.length < 8000) {
+            val x = i.read()
+            if (x < 0 || x == '\n'.code) break
+            if (x != '\r'.code) b.append(x.toChar())
+        }
+        return b.toString()
+    }
+
+    private fun serve(k: Socket) {
+        k.soTimeout = 30000
+        val i = k.getInputStream().buffered()
+        val first = line(i).split(" ")
+        var length = 0
+        while (true) {
+            val h = line(i)
+            if (h.isEmpty()) break
+            if (h.startsWith("content-length:", true)) length = h.substringAfter(':').trim().toIntOrNull() ?: 0
+        }
+        val path = first.getOrElse(1) { "" }
+        fun send(status: String, type: String, body: String, extra: String = "") {
+            val b = body.toByteArray()
+            k.getOutputStream().write(("HTTP/1.1 $status\r\nContent-Type: $type; charset=utf-8\r\nContent-Length: ${b.size}\r\n${extra}Connection: close\r\n\r\n").toByteArray() + b)
+        }
+        if (path.startsWith("/p/") && k.inetAddress.isLoopbackAddress) {
+            val cmd = cmds.getOrNull(path.substring(3).toIntOrNull() ?: -1) ?: return send("404 Not Found", "text/plain", "")
+            val got = ask("type=itv&action=create_link&cmd=${Uri.encode(cmd)}").getJSONObject("js").getString("cmd")
+            return send("302 Found", "text/plain", "", "Location: ${got.substringAfterLast(' ')}\r\n")
+        }
+        val a = owner
+        if (a == null || token.isEmpty() || !path.endsWith("t=$token")) return send("403 Forbidden", "text/plain", "403")
+        if (first[0] != "POST") return send("200 OK", "text/html", PAGE)
+        if (length <= 0 || length > 15_000_000) return send("400 Bad Request", "text/plain", "فایلەکە زۆر گەورەیە یان بەتاڵە")
+        val body = ByteArray(length)
+        var n = 0
+        while (n < length) {
+            val r = i.read(body, n, length - n)
+            if (r < 0) return
+            n += r
+        }
+        val text = String(body, Charsets.UTF_8).trim()
+        val ok = if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
+        if (ok) token = ""
+        send("200 OK", "text/plain", if (ok) "نێردرا، سەیری تیڤی بکە" else "M3U یان لینک نییە")
+    }
+
+    private const val PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<body dir=rtl style="font-family:sans-serif;padding:20px"><h2>DIDAR HD</h2>
+<p>فایلی M3U</p><input type=file id=f><p>یان لینک</p><input id=l dir=ltr style="width:100%;font-size:18px">
+<p><button style="font-size:20px" onclick="go()">ناردن</button></p><p id=s></p>
+<script>async function go(){var x=f.files[0]?await f.files[0].text():l.value;
+var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text()}</script>"""
+
+    fun qr(a: Activity, done: () -> Unit) {
+        reload = done
+        owner = a
+        val ip = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
+        if (ip == null) { say(a, "تیڤییەکە بە Wi-Fi ـەوە ببەستە"); return }
+        try { start() } catch (_: Exception) { say(a, "نەکرا، ئەپەکە دابخە و بیکەرەوە"); return }
+        token = UUID.randomUUID().toString().take(8)
+        val url = "http://$ip:$PORT/?t=$token"
+        val m = Qr.make(url) ?: return
+        val v = ImageView(a)
+        v.setImageDrawable(QrDrawable(m))
+        val size = (240 * a.resources.displayMetrics.density).toInt()
+        v.minimumHeight = size
+        v.minimumWidth = size
+        AlertDialog.Builder(a).setTitle("بە مۆبایل بیخوێنەوە (هەمان Wi-Fi)").setView(v).setMessage(url)
+            .setNegativeButton(a.getString(R.string.cancel), null)
+            .setOnDismissListener { token = "" }.show()
+    }
+}
