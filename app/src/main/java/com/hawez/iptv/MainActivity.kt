@@ -106,14 +106,12 @@ class MainActivity : PlayerScreen() {
             }
         })
 
-        // Our own list, built into the app (assets/kurdi.m3u): it is set once, and another can still be chosen later.
-        if (!prefs().getBoolean("kurdi1", false))
-            prefs().edit().putBoolean("kurdi1", true).putString("url", "file:kurdi").apply()
-
         fullscreen = !phone.start() && hasSource()
         panel.visibility = if (fullscreen) View.GONE else View.VISIBLE
 
         if (hasSource()) { load(true); DeviceForm.ask(this) } else Setup.after(this) { DeviceForm.ask(this); join() }
+        // A device left on the built-in channels without a code gets one now (Join.kt): the days come with it.
+        if (prefs().getString("code", "").isNullOrEmpty() && prefs().getString("url", "") == "file:kurdi") join()
         Still.start(this)
     }
 

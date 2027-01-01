@@ -12,8 +12,7 @@ import android.widget.LinearLayout
 // SettingsScreen.kt so each file stays small.)
 internal fun SettingsScreen.account() {
     val code = prefs.getString("code", "") ?: ""
-    // The end of the source being watched; with no added source, the end of the code.
-    val expires = Sources.activeEnd(a)
+    val expires = (if (code.isEmpty()) null else prefs.getString("expires", null)) ?: ""
     val days = daysLeft(expires, System.currentTimeMillis())
     val color = when {
         expires == "none" -> "#2EE59D"

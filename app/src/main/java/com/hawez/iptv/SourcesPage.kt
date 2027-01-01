@@ -23,18 +23,6 @@ import java.util.UUID
 // The sources page: the QR on one side, every playlist beside it with its dates, edit and delete.
 // The QR works for as long as the page is open. The channels are loaded again when the page is closed.
 
-// The end of what is being watched: of the added source in use, else of the code.
-internal fun Sources.activeEnd(a: Activity): String {
-    val p = prefs(a)
-    val url = p.getString("url", "") ?: ""
-    if (url.isNotEmpty() && url != "file:kurdi") {
-        val o = saved(a).firstOrNull { inUse(a, it) }
-        if (o != null) return o.optString("expires")
-    }
-    if (!p.getString("code", "").isNullOrEmpty()) return p.getString("expires", "") ?: ""
-    return if (url == "file:kurdi") "none" else ""
-}
-
 private fun leftText(end: String): Pair<String, String> {
     if (end == "none") return "∞ بێ بەسەرچوون" to "#2EE59D"
     val d = daysLeft(end, System.currentTimeMillis()) ?: return "ماوە: نەزانراو" to "#CFD8EE"
@@ -89,6 +77,12 @@ fun Sources.page(a: Activity, done: () -> Unit) {
     side.gravity = Gravity.CENTER_HORIZONTAL
     side.setPadding(px(16), px(12), px(16), px(12))
     side.background = box("#1FFFFFFF", 22, "#5578AAFF")
+    // The days of the subscription (the code) stay the same whichever playlist is watched.
+    val mine = prefs(a)
+    if (!mine.getString("code", "").isNullOrEmpty()) {
+        val (left, color) = leftText(mine.getString("expires", "") ?: "")
+        side.addView(text("بەشداری: $left", 16f, color))
+    }
     side.addView(text("بە مۆبایل بیخوێنەوە", 18f, "#FFD400"))
     val ip = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
         .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress

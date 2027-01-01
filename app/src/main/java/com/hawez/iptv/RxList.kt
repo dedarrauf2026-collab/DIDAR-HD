@@ -184,7 +184,7 @@ class RxList(
         keys.layoutDirection = View.LAYOUT_DIRECTION_RTL
         keys.setPadding(px(10f), px(7f), px(10f), px(7f))
         keys.setBackgroundColor(0x59000000)
-        for ((col, word) in listOf("#E33333" to "پۆل", "#22BB22" to "دڵخواز", "#FFD400" to "دەنگ", "#2A6BF2" to "مێنیو")) {
+        for ((col, word) in listOf("#E33333" to "پۆل", "#22BB22" to "دڵخواز", "#FFD400" to "دەستکاری", "#2A6BF2" to "مێنیو")) {
             keys.addView(View(a).also { it.background = GradientDrawable().also { g -> g.setColor(Color.parseColor(col)); g.cornerRadius = 3 * dp } },
                 LinearLayout.LayoutParams(px(10f), px(10f)).also { it.marginStart = px(8f) })
             keys.addView(text(12f, Color.WHITE).also { it.text = word; Fonts.fit(it) }, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = px(4f) })
@@ -251,6 +251,11 @@ class RxList(
                 val i = placeIn(list(), list().getOrNull(sel))
                 if (i >= 0) (a as? MainActivity)?.fav(i)
                 render()
+            }
+            KeyEvent.KEYCODE_PROG_YELLOW -> {
+                val m = a as? MainActivity ?: return false
+                close()
+                if (e.repeatCount == 0) m.ed.toggle()
             }
             // A number goes straight to its channel; the colour keys and the rest are the screen's.
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_LAST_CHANNEL -> { close(); return false }

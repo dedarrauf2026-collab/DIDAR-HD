@@ -323,13 +323,12 @@ class Style2List(
         val r = LinearLayout(a)
         r.gravity = Gravity.CENTER_VERTICAL
         r.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val yellow = if (Features.on(a, Features.MULTI)) "Multi-View" else "دەنگ و زمان"
         for ((i, k) in listOf(0xFFE5484D, 0xFF2EB872, 0xFFF5C518, 0xFF2F7BF5).withIndex()) {
             val dot = View(a)
             dot.background = round(k.toInt(), 4f)
             r.addView(dot, LinearLayout.LayoutParams(px(16f), px(10f)).also { if (i > 0) it.marginStart = px(10f) })
             val t = text(11f, 0xFFF5EBD0.toInt(), true)
-            t.text = listOf("پۆلەکان", "♥︎ دڵخواز", yellow, "ڕێکخستن")[i]
+            t.text = listOf("پۆلەکان", "♥︎ دڵخواز", "دەستکاری", "ڕێکخستن")[i]
             r.addView(t, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = px(4f) })
         }
         return r
@@ -419,16 +418,16 @@ class Style2List(
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
                 if (e.repeatCount == 0) { if (away) close() else enter() }
-            // Green: the channel playing a favourite or not. Yellow: Multi-View, or the sound and subtitles.
+            // Green: the channel playing a favourite or not. Yellow: editing the channels (EditScreen.kt).
             KeyEvent.KEYCODE_PROG_GREEN -> {
                 val i = placeIn(list(), playing())
                 if (i >= 0) (a as? MainActivity)?.fav(i)
                 render()
             }
             KeyEvent.KEYCODE_PROG_YELLOW -> {
-                val p = a as? PlayerScreen ?: return false
+                val m = a as? MainActivity ?: return false
                 close()
-                if (Features.on(a, Features.MULTI)) MultiView.show(p, list()) { play(it) } else TrackMenu.show(a, p.exo())
+                if (e.repeatCount == 0) m.ed.toggle()
             }
             // A number goes straight to its channel.
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_LAST_CHANNEL -> { close(); return false }
