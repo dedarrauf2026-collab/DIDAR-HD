@@ -136,6 +136,18 @@ abstract class PlayerScreen : AppCompatActivity() {
         showWatermark(findViewById(R.id.watermark), resources.getIdentifier("my_logo", "drawable", packageName), d)
     }
 
+    // A live channel that ended or has stood still is asked for again, until it plays. A film (it has a length) is left alone.
+    private val revive = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val state = p.playbackState
+            if (!p.playWhenReady || (state != Player.STATE_ENDED && state != Player.STATE_BUFFERING)) return
+            if (p.duration != C.TIME_UNSET && !p.isCurrentMediaItemLive) return
+            playLink()
+            playerView.postDelayed(this, 15_000L)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         val ds = DefaultHttpDataSource.Factory()
@@ -163,6 +175,10 @@ abstract class PlayerScreen : AppCompatActivity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                playerView.removeCallbacks(revive)
+                // A live stream the server closed counts as "ended"; one that stands still stays "buffering".
+                if (state == Player.STATE_ENDED) playerView.postDelayed(revive, 1_000L)
+                if (state == Player.STATE_BUFFERING) playerView.postDelayed(revive, 15_000L)
                 if (state != Player.STATE_READY) return
                 if (readyAt == 0L) { readyAt = SystemClock.elapsedRealtime(); flashMark(findViewById(R.id.watermark)) }
                 down.hide()
@@ -207,6 +223,7 @@ abstract class PlayerScreen : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         infoBar.removeCallbacks(readMeters)
+        playerView.removeCallbacks(revive)
         guard.close()
         Notices.stop()
         Watch.stop()
