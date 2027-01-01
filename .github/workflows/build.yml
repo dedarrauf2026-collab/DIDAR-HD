@@ -100,12 +100,12 @@ jobs:
           name: KurdTV-apk
           path: app/build/outputs/apk/debug/app-debug.apk
       # The signed APK gets an address of its own that does not change:
-      #   https://github.com/<owner>/<repo>/releases/download/v<number>/HawezHD.apk
+      #   https://github.com/<owner>/<repo>/releases/download/v<number>/DIDAR-HD.apk
       # The admin page offers the newest one to be sent to the app's users.
       - name: Release
         if: env.KEYSTORE_FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk HawezHD.apk
-          gh release create "v$VERSION_CODE" HawezHD.apk --target "$GITHUB_SHA" --title "Hawez HD 1.$VERSION_CODE" --notes "Version 1.$VERSION_CODE" || gh release upload "v$VERSION_CODE" HawezHD.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk DIDAR-HD.apk
+          gh release create "v$VERSION_CODE" DIDAR-HD.apk --target "$GITHUB_SHA" --title "DIDAR HD 1.$VERSION_CODE" --notes "Version 1.$VERSION_CODE" || gh release upload "v$VERSION_CODE" DIDAR-HD.apk --clobber
