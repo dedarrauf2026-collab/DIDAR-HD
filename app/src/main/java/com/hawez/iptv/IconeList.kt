@@ -341,7 +341,13 @@ class IconeList(
             KeyEvent.KEYCODE_PROG_RED -> if (e.repeatCount == 0) groupsOpen()
             KeyEvent.KEYCODE_PROG_GREEN -> if (e.repeatCount == 0) { (a as? MainActivity)?.fav(sel); render() }
             // Editing needs the usual list; a number goes straight to its channel.
-            KeyEvent.KEYCODE_PROG_YELLOW -> { close(); return false }
+            KeyEvent.KEYCODE_PROG_YELLOW -> {
+                close()
+                // The list names this key as editing: open it here, so that it does not reach Multi-View (BarKey.kt).
+                val m = a as? MainActivity ?: return false
+                if (e.repeatCount == 0) m.ed.toggle()
+                return true
+            }
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_LAST_CHANNEL -> { close(); return false }
             KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_MENU,
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_HOME,
