@@ -151,7 +151,7 @@
                     android:fontFamily="serif"
                     android:shadowColor="#99000000"
                     android:shadowRadius="4"
-                    android:text="هاوێز سەنگاوی"
+                    android:text="DIDAR HD"
                     android:textColor="#FFE066"
                     android:textSize="24sp"
                     android:textStyle="bold" />
