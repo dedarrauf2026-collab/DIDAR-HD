@@ -24,6 +24,16 @@ internal fun MainActivity.askCode(error: String = "") {
     }.show()
 }
 
+private fun oneChannel(link: String) = "#EXTM3U\n#EXTINF:-1,LIVE\n$link\n"
+
+private fun isStream(link: String): Boolean {
+    if (link.startsWith("rtsp://", true) || link.startsWith("rtmp", true)) return true
+    val path = link.substringBefore('?').lowercase()
+    if (listOf(".ts", ".mpegts", ".mp4", ".mkv", ".mpd").any { path.endsWith(it) }) return true
+    // A provider's live link without an ending: /user/password/number.
+    return !link.contains('?') && Regex("^https?://[^/]+/(live/)?[^/]+/[^/]+/[0-9]+$").matches(path)
+}
+
 // "first": as the app opens, over the list kept on the device (Quick.kt): when the server's is the same, nothing is drawn again.
 internal fun MainActivity.load(first: Boolean = false) {
     val p = getSharedPreferences("kurdtv", 0)
@@ -37,7 +47,13 @@ internal fun MainActivity.load(first: Boolean = false) {
                 direct == "file:kurdi" -> assets.open("kurdi.m3u").bufferedReader().use { it.readText() }
                 own && direct.startsWith("file:") -> java.io.File(filesDir, "own.m3u").readText()
                 own -> Sources.mac(this)
-                else -> Access.fetch(if (code.isNotEmpty()) Access.resolve(this, code) else direct)
+                code.isNotEmpty() -> Access.fetch(Access.resolve(this, code))
+                // One stream (ts, mpegts, mp4, mpd, rtsp, rtmp) is not a list: it is shown as one channel.
+                isStream(direct) -> oneChannel(direct)
+                // An .m3u8 may be a list of channels or a single HLS stream; its own lines tell which.
+                else -> Access.fetch(direct).let { t ->
+                    if (t.contains("#EXT-X-TARGETDURATION") || t.contains("#EXT-X-STREAM-INF")) oneChannel(direct) else t
+                }
             }
             p.edit().putString("expires", if (own) null else Access.expires).apply()
             val parsed = if (first && Quick.same(text)) null else {

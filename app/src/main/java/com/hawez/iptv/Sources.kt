@@ -39,7 +39,24 @@ object Sources {
 
     private fun prefs(c: Context) = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
 
-    private fun use(a: Activity, url: String) {
+    // A link or an account is taken in whatever way it was written. The kind asked for (ts, m3u8, mpegts,
+    // m3u or m3u_plus) is kept as written; ts is asked for only when no kind is named.
+    private fun tidy(text: String): String {
+        val parts = text.trim().split(Regex("\\s+"))
+        if (parts.size == 3)
+            return "${parts[0].trimEnd('/')}/get.php?username=${Uri.encode(parts[1])}&password=${Uri.encode(parts[2])}&type=m3u_plus&output=ts"
+        var u = parts.joinToString("").replace("/player_api.php?", "/get.php?", true)
+        // rtsp:// and rtmp:// links are not web addresses: the http:// put before them is taken off.
+        u = u.replace(Regex("^http://(?=(https?|rtsp|rtmps?)://)", RegexOption.IGNORE_CASE), "")
+        if (!u.contains("/get.php?", true)) return u
+        u = u.replace(Regex("([?&])action=[^&]*&?", RegexOption.IGNORE_CASE), "$1").trimEnd('&', '?')
+        if (!Regex("[?&]type=", RegexOption.IGNORE_CASE).containsMatchIn(u)) u += "&type=m3u_plus"
+        if (!Regex("[?&]output=", RegexOption.IGNORE_CASE).containsMatchIn(u)) u += "&output=ts"
+        return u
+    }
+
+    private fun use(a: Activity, link: String) {
+        val url = tidy(link)
         prefs(a).edit().putString("url", url).putString("code", "").remove("expires").apply()
         a.runOnUiThread { reload() }
     }
