@@ -106,12 +106,13 @@ class MainActivity : PlayerScreen() {
             }
         })
 
+        // The built-in channels are gone: a device that was on them goes to its code's list, or gets a code.
+        if (prefs().getString("url", "") == "file:kurdi") { prefs().edit().putString("url", "").apply(); cacheFile.delete() }
+
         fullscreen = !phone.start() && hasSource()
         panel.visibility = if (fullscreen) View.GONE else View.VISIBLE
 
         if (hasSource()) { load(true); DeviceForm.ask(this) } else Setup.after(this) { DeviceForm.ask(this); join() }
-        // A device left on the built-in channels without a code gets one now (Join.kt): the days come with it.
-        if (prefs().getString("code", "").isNullOrEmpty() && prefs().getString("url", "") == "file:kurdi") join()
         Still.start(this)
     }
 

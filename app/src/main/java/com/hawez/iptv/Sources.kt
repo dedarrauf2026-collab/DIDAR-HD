@@ -140,10 +140,9 @@ object Sources {
         val current = inUse(a, o)
         keep(a, list.filterNot { id(it) == key })
         o.optString("file").takeIf { it.isNotEmpty() }?.let { File(a.filesDir, it).delete() }
-        // The one being watched was deleted: go back to the code's list, or the built-in channels.
+        // The one being watched was deleted: go back to the code's list, or to none.
         if (current) {
-            val back = if (prefs(a).getString("code", "").isNullOrEmpty()) "file:kurdi" else ""
-            prefs(a).edit().putString("url", back).apply()
+            prefs(a).edit().putString("url", "").apply()
             a.runOnUiThread { reload() }
         }
         return true

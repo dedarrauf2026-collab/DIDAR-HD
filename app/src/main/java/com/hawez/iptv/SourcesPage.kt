@@ -173,8 +173,6 @@ fun Sources.page(a: Activity, done: () -> Unit) {
             card("code", "لیستی DIDAR (کۆد)", listOf("بەسەرچوون: " + end.ifEmpty { "نەزانراو" }), end, now.isEmpty(),
                 { p.edit().putString("url", "").apply() }, null)
         }
-        card("built", "کەناڵە هەمیشەییەکان", emptyList(), "none", now == "file:kurdi",
-            { p.edit().putString("url", "file:kurdi").apply() }, null)
         for (o in all) {
             val end = o.optString("expires")
             card(id(o), o.optString("name"),
