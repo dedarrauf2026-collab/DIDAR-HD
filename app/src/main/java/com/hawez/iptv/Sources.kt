@@ -306,17 +306,34 @@ object Sources {
             n += r
         }
         val text = String(body, Charsets.UTF_8).trim()
-        val ok = if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
+        val mp = text.split("\n").map { it.trim() }
+        val ok = if (mp.size == 3 && mp[0] == "MAC") {
+            prefs(a).edit().putString("portal", mp[1]).putString("mac", mp[2].uppercase()).apply()
+            use(a, "mac:portal"); true
+        } else if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
         if (ok) token = ""
         send("200 OK", "text/plain", if (ok) "نێردرا، سەیری تیڤی بکە" else "M3U یان لینک نییە")
     }
 
-    private const val PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<body dir=rtl style="font-family:sans-serif;padding:20px"><h2>DIDAR HD</h2>
-<p>فایلی M3U</p><input type=file id=f><p>یان لینک</p><input id=l dir=ltr style="width:100%;font-size:18px">
-<p><button style="font-size:20px" onclick="go()">ناردن</button></p><p id=s></p>
-<script>async function go(){var x=f.files[0]?await f.files[0].text():l.value;
-var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text()}</script>"""
+    private const val PAGE = """<!doctype html><html dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{margin:0;min-height:100vh;background:#07163a linear-gradient(135deg,#07163a,#0b2f7a,#0e5a8f);color:#fff;font-family:sans-serif;padding:20px}
+main{max-width:420px;margin:auto;text-align:center}button,input{box-sizing:border-box;width:100%;margin-top:12px;padding:16px;border-radius:18px;border:1px solid #fff5;background:#ffffff1f;color:#fff;font-size:18px}
+input{direction:ltr}.go{background:#FFD400;color:#07163a;font-weight:bold}form{display:none}</style>
+<main><h2>DIDAR HD</h2><p>زیادکردنی سەرچاوە</p>
+<button onclick="show(0)">لینکی M3U</button><form><input placeholder="http://server/list.m3u" required><button class=go>ناردن</button></form>
+<button onclick="show(1)">Xtream Codes</button><form><input placeholder="http://server:port" required><input placeholder=Username required autocapitalize=off><input placeholder=Password required autocapitalize=off><button class=go>ناردن</button></form>
+<button onclick="show(2)">MAC Portal</button><form><input placeholder="http://server:port/c/" required><input placeholder="00:1A:79:XX:XX:XX" required><button class=go>ناردن</button></form>
+<button onclick="show(3)">فایلی M3U</button><form><input type=file required><button class=go>ناردن</button></form>
+<p id=s></p></main>
+<script>var F=document.forms;
+function show(n){for(var i=0;i<F.length;i++)F[i].style.display=i==n?'block':'none'}
+function web(u){u=u.trim();return (/^http/i.test(u)?u:'http://'+u).replace(/[/]+${'$'}/,'')}
+[].forEach.call(F,function(f,n){f.onsubmit=async function(e){e.preventDefault();var v=f.querySelectorAll('input'),x;
+if(n==0)x=web(v[0].value);
+if(n==1)x=web(v[0].value)+'/get.php?username='+encodeURIComponent(v[1].value.trim())+'&password='+encodeURIComponent(v[2].value.trim())+'&type=m3u_plus&output=ts';
+if(n==2)x='MAC\n'+web(v[0].value)+'\n'+v[1].value.trim();
+if(n==3)x=await v[0].files[0].text();
+s.textContent='...';try{var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text()}catch(err){s.textContent='نەگەیشتە تیڤی، دووبارە هەوڵ بدە'}}})</script>"""
 
     fun qr(a: Activity, done: () -> Unit) {
         reload = done
@@ -330,11 +347,18 @@ var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.te
         val m = Qr.make(url) ?: return
         val v = ImageView(a)
         v.setImageDrawable(QrDrawable(m))
-        val size = (240 * a.resources.displayMetrics.density).toInt()
-        v.minimumHeight = size
-        v.minimumWidth = size
-        AlertDialog.Builder(a).setTitle("بە مۆبایل بیخوێنەوە (هەمان Wi-Fi)").setView(v).setMessage(url)
-            .setNegativeButton(a.getString(R.string.cancel), null)
-            .setOnDismissListener { token = "" }.show()
+        val box = column(a)
+        box.gravity = android.view.Gravity.CENTER_HORIZONTAL
+        val d = glass(a, "بە مۆبایل بیخوێنەوە", box)
+        box.addView(label(a, "مۆبایل و تیڤی لەسەر هەمان Wi-Fi بن", 14f, "#CCFFFFFF"), under(a, 4))
+        val side = LinearLayout.LayoutParams(dp(a, 240), dp(a, 240))
+        side.topMargin = dp(a, 12)
+        box.addView(v, side)
+        val cancel = row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }
+        box.addView(cancel, under(a, 14))
+        d.setOnDismissListener { token = "" }
+        d.show()
+        fit(a, d)
+        cancel.requestFocus()
     }
 }
