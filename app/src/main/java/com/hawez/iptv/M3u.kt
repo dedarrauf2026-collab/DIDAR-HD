@@ -34,6 +34,29 @@ object Store {
     var index: Int = 0
 }
 
+// ناوی پۆلەکان بە کوردی. بۆ زیادکردنی پۆلێکی تر تەنها دێڕێک زیاد بکە (ئینگلیزییەکە بە پیتی بچووک).
+object Groups {
+    private val KU = mapOf(
+        "kurdistan" to "کوردستان",
+        "documentary" to "دۆکیومێنتاری",
+        "sport" to "وەرزش",
+        "sports" to "وەرزش",
+        "bein sports" to "وەرزشی BEIN",
+        "news" to "هەواڵ",
+        "islamik" to "ئیسلامی",
+        "islamic" to "ئیسلامی",
+        "kids" to "منداڵان",
+        "movies" to "فیلم",
+        "series" to "زنجیرە",
+        "music" to "مۆسیقا",
+        "radio" to "ڕادیۆ",
+        "arabic" to "عەرەبی",
+        "turkish" to "تورکی"
+    )
+
+    fun ku(name: String): String = KU[name.trim().lowercase()] ?: name
+}
+
 object M3u {
     private val logoRe = Regex("tvg-logo=\"([^\"]*)\"")
     private val groupRe = Regex("group-title=\"([^\"]*)\"")
@@ -164,7 +187,7 @@ object M3u {
                         }
                     }
                 }
-                out.add(Channel(name, link, logo, group.ifEmpty { defaultGroup }, radio, mark, pos, size, alts, agent, referer, tid, drm, lic, soft, pin, pay))
+                out.add(Channel(name, link, logo, Groups.ku(group.ifEmpty { defaultGroup }), radio, mark, pos, size, alts, agent, referer, tid, drm, lic, soft, pin, pay))
                 name = null
             }
         }

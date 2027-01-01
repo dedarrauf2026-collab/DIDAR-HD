@@ -27,7 +27,7 @@ object Lock {
 
     fun pin(c: Context): String = prefs(c).getString("pin", "") ?: ""
 
-    fun closed(c: Context): Set<String> = prefs(c).getStringSet("locked", emptySet()) ?: emptySet()
+    fun closed(c: Context): Set<String> = (prefs(c).getStringSet("locked", emptySet()) ?: emptySet()).map { Groups.ku(it) }.toSet()
 
     fun setClosed(c: Context, groups: Set<String>) = prefs(c).edit().putStringSet("locked", HashSet(groups)).apply()
 
