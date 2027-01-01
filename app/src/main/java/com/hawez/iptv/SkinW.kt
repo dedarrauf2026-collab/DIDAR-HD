@@ -89,8 +89,8 @@ class SkinWatch : SkinLook() {
         p.box(47f, -10f, 72f, 10f, 2.5f, 0xFFFDFBF3.toInt(), edge = 0xFFD9B659.toInt(), ew = 1.6f)
         p.text(t.get(Calendar.DAY_OF_MONTH).toString(), 59.5f, 0f, 15f, 0xFF191433.toInt(), true, 0)
         // The app's H and name.
-        p.box(-9.6f, -45f, -4.4f, -27.5f, 1.6f, white)
-        p.box(4.4f, -45f, 9.6f, -27.5f, 1.6f, white)
+        q.color = white
+        shape(p, -9.6f, -45f, 0.85f, -45.0f, 3.11f, -44.7f, 5.23f, -43.83f, 7.04f, -42.44f, 8.43f, -40.62f, 9.3f, -38.51f, 9.6f, -36.25f, 9.3f, -33.99f, 8.43f, -31.88f, 7.04f, -30.06f, 5.23f, -28.67f, 3.11f, -27.8f, 0.85f, -27.5f, -9.6f, -27.5f, -9.6f, -45f, -5.6f, -41f, -5.6f, -31.5f, 0.85f, -31.5f, 2.08f, -31.66f, 3.23f, -32.14f, 4.21f, -32.89f, 4.96f, -33.88f, 5.44f, -35.02f, 5.6f, -36.25f, 5.44f, -37.48f, 4.96f, -38.62f, 4.21f, -39.61f, 3.23f, -40.36f, 2.08f, -40.84f, 0.85f, -41.0f, -5.6f, -41f, -9.6f, -45f)
         q.color = 0xFFFFD400.toInt()
         shape(p, -2.4f, -39.8f, 3f, -36.3f, -2.4f, -32.8f)
         p.text("DIDAR HD", 0f, 38f, 8.5f, 0xFFE8DFFF.toInt(), true, 0)
@@ -163,7 +163,7 @@ class SkinWatch : SkinLook() {
         p.box(x0, 396f, x0 + nw, 418f, 7f, 0xFFFFA63D.toInt())
         p.text(d.num.toString(), x0 + nw / 2, 407f, 15f, 0xFF1A1033.toInt(), true, 0)
         p.text(ch?.name ?: "", x0 + nw + 10, 407f, 20f, white, true, max = 400f)
-        p.text("هاوێز سەنگاوی", x1, 407f, 15f, soft, align = 1)
+        p.text("DIDAR HD", x1, 407f, 15f, soft, align = 1)
         // The programme on the right; what is left of it and the next on the left.
         p.text(on?.title ?: "No EPG Information", x1, 434f, 20f, white, align = 1, max = 330f)
         val left = if (on == null) "" else kurdishDigits(((on.stop - d.now) / 60_000).coerceAtLeast(0).toString()) + " خولەک ماوە"

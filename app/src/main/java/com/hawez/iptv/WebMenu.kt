@@ -150,7 +150,7 @@ object WebMenu {
             c.addView(n, LinearLayout.LayoutParams(-1, -2))
             val pic = FrameLayout(a)
             pic.setBackgroundColor(if (url == null) Color.parseColor("#0B1430") else WebStore.color(url))
-            pic.addView(a.word(if (url == null) "H" else WebStore.letter(WebStore.Site(title, url)), 40f, Color.WHITE, true), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            pic.addView(a.word(if (url == null) "D" else WebStore.letter(WebStore.Site(title, url)), 40f, Color.WHITE, true), FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             c.addView(pic, LinearLayout.LayoutParams(-1, a.px(110f)))
             val h = a.word(url?.let { WebStore.host(it) } ?: "DIDAR Web", 11f, 0xB3FFFFFF.toInt())
             h.setPadding(a.px(10f), a.px(6f), a.px(10f), a.px(6f))

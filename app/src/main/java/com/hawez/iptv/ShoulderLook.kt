@@ -134,7 +134,7 @@ object ShoulderLook {
         mark.setPadding((3 * u).toInt(), (3 * u).toInt(), (3 * u).toInt(), (3 * u).toInt())
         mark.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF9B3FB5.toInt(), 0xFF3A3FB0.toInt())).also { it.cornerRadius = 5 * u }
         t.addView(mark, android.widget.LinearLayout.LayoutParams((19 * u).toInt(), (19 * u).toInt()))
-        t.addView(text(c, 13 * u, GREEN, true).also { it.text = "هاوێز" }, android.widget.LinearLayout.LayoutParams(-2, -2).also { it.marginStart = (6 * u).toInt() })
+        t.addView(text(c, 13 * u, GREEN, true).also { it.text = "DIDAR HD" }, android.widget.LinearLayout.LayoutParams(-2, -2).also { it.marginStart = (6 * u).toInt() })
         return t
     }
 

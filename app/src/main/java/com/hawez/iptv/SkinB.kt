@@ -88,7 +88,7 @@ class SkinBlue : SkinLook() {
         val nw = p.text(String.format(java.util.Locale.US, "%04d", d.num), 14f, 391f, 26f, white)
         p.logo(c, 14f + nw + 42, 391f, 56f, 36f, 0f, 0)
         p.text(c?.name ?: "", 14f + nw + 80, 391f, 26f, white, max = 380f)
-        p.text("هاوێز سەنگاوی", 850f, 391f, 16f, soft, align = 1)
+        p.text("DIDAR HD", 850f, 391f, 16f, soft, align = 1)
         p.text(d.clock, 946f, 391f, 28f, white, align = 1)
         // The programme now, how far it has gone, and the next.
         if (on != null) p.text(d.span(on, p.twelve), 14f, 434f, 17f, white)

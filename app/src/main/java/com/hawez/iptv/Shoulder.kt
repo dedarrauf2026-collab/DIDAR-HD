@@ -346,7 +346,7 @@ object Shoulder {
         date.text = (city?.optString("name") ?: "") + " · " + kurdishDigits(hj[2].toString()) + " " + Pray.MONTHS[(hj[1] - 1).coerceIn(0, 11)] + " " + kurdishDigits(hj[0].toString())
         clock.text = String.format(java.util.Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         // The Telegram channel of the panel's settings ("" takes it away).
-        val name = o.optString("tg", "hawezhd").trim().removePrefix("@")
+        val name = o.optString("tg", "dya_casillas").trim().removePrefix("@")
         tg.visibility = if (name.isEmpty()) View.GONE else View.VISIBLE
         tgName.text = "@$name"
         // The adverts; without them, the empty space instead.
