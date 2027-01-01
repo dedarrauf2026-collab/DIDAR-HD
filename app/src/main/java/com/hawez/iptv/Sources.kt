@@ -57,8 +57,101 @@ object Sources {
 
     private fun use(a: Activity, link: String) {
         val url = tidy(link)
-        prefs(a).edit().putString("url", url).putString("code", "").remove("expires").apply()
+        // The code and its end stay: the account card is not emptied by a source of one's own.
+        prefs(a).edit().putString("url", url).apply()
+        remember(a, url)
         a.runOnUiThread { reload() }
+    }
+
+    // Playlist: every source added is kept, with the day it was added and, for Xtream, the day it ends.
+    private fun saved(c: Context): List<JSONObject> = try {
+        val arr = org.json.JSONArray(prefs(c).getString("playlists", "[]"))
+        (0 until arr.length()).map { arr.getJSONObject(it) }
+    } catch (_: Exception) { emptyList() }
+
+    private fun keep(c: Context, list: List<JSONObject>) =
+        prefs(c).edit().putString("playlists", org.json.JSONArray(list).toString()).apply()
+
+    private fun day(ms: Long, pattern: String = "yyyy-MM-dd") =
+        java.text.SimpleDateFormat(pattern, java.util.Locale.US).format(java.util.Date(ms))
+
+    private fun remember(c: Context, url: String) {
+        val p = prefs(c)
+        val now = System.currentTimeMillis()
+        val o = JSONObject().put("url", url).put("added", day(now))
+        var name = Uri.parse(url).host ?: url
+        if (url == "file:own") {
+            val copy = "own_$now.m3u"
+            File(c.filesDir, "own.m3u").copyTo(File(c.filesDir, copy), true)
+            o.put("file", copy)
+            name = "فایلی M3U"
+        }
+        if (url == "mac:portal") {
+            o.put("portal", p.getString("portal", "")).put("mac", p.getString("mac", ""))
+            name = "MAC " + p.getString("mac", "")
+        }
+        o.put("name", name)
+        fun same(x: JSONObject) = url != "file:own" && x.optString("url") == url && x.optString("mac") == o.optString("mac")
+        keep(c, saved(c).filterNot { same(it) } + o)
+        if (url.contains("/get.php?", true)) Thread {
+            try {
+                val link = URL(url.replace("/get.php?", "/player_api.php?", true)).openConnection() as HttpURLConnection
+                link.connectTimeout = 15000
+                link.readTimeout = 20000
+                val end = JSONObject(link.inputStream.bufferedReader().use { it.readText() })
+                    .getJSONObject("user_info").optString("exp_date").toLongOrNull()
+                if (end != null) keep(c, saved(c).map { if (same(it)) it.put("expires", day(end * 1000)) else it })
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun open(a: Activity, o: JSONObject) {
+        val url = o.optString("url")
+        if (url == "file:own") File(a.filesDir, o.optString("file")).copyTo(File(a.filesDir, "own.m3u"), true)
+        val e = prefs(a).edit().putString("url", url)
+        if (url == "mac:portal") e.putString("portal", o.optString("portal")).putString("mac", o.optString("mac"))
+        e.apply()
+        reload()
+    }
+
+    fun playlists(a: Activity, done: () -> Unit) {
+        reload = done
+        val box = column(a)
+        val d = glass(a, "Playlist", box)
+        // The list of the code, to go back to.
+        if (!prefs(a).getString("code", "").isNullOrEmpty()) box.addView(row(a, "لیستی DIDAR (کۆد)") {
+            d.dismiss()
+            prefs(a).edit().putString("url", "").apply()
+            reload()
+        }, under(a, 10))
+        // The channels built into the app: a list of its own, never mixed with an added source.
+        box.addView(row(a, "کەناڵە هەمیشەییەکان") {
+            d.dismiss()
+            prefs(a).edit().putString("url", "file:kurdi").apply()
+            reload()
+        }, under(a, 10))
+        for (o in saved(a).reversed()) {
+            val end = o.optString("expires")
+            val left = daysLeft(end, System.currentTimeMillis())
+            val until = if (left == null) "بەسەرچوون: نەزانراو"
+                else "بەسەرچوون: $end · " + if (left < 0) "بەسەرچووە" else "$left ڕۆژ ماوە"
+            val r = row(a, "${o.optString("name")}\nزیادکراوە: ${o.optString("added")}\n$until") {
+                d.dismiss()
+                open(a, o)
+            }
+            // A long press takes it off the list.
+            r.setOnLongClickListener {
+                keep(a, saved(a).filterNot { it.toString() == o.toString() })
+                d.dismiss()
+                playlists(a, done)
+                true
+            }
+            box.addView(r, under(a, 10))
+        }
+        box.addView(label(a, "بۆ سڕینەوە، دوگمەی OK ڕابگرە", 13f, "#CCFFFFFF"), under(a, 10))
+        box.addView(row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }, under(a, 12))
+        d.show()
+        fit(a, d)
     }
 
     private fun say(a: Activity, s: String) = a.runOnUiThread { Toast.makeText(a, s, Toast.LENGTH_LONG).show() }
@@ -91,7 +184,12 @@ object Sources {
         val fields = hints.map { h ->
             val e = EditText(a)
             e.hint = h
-            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            // OK on the remote brings the keyboard up.
+            e.setOnClickListener {
+                (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
             e.setSingleLine()
             e.textDirection = View.TEXT_DIRECTION_LTR
             e.setTextColor(android.graphics.Color.WHITE)
@@ -102,6 +200,9 @@ object Sources {
             e
         }
         val d = glass(a, title, box)
+        box.addView(row(a, "سڕینەوەی نووسراو", "#FFFFFF") {
+            (fields.firstOrNull { it.hasFocus() } ?: fields.lastOrNull { it.text.isNotEmpty() })?.setText("")
+        }, under(a, 10))
         box.addView(row(a, a.getString(R.string.act_button), "#FFD400") {
             val v = fields.map { it.text.toString().trim() }
             if (v.all { it.isNotEmpty() }) {
@@ -399,12 +500,12 @@ object Sources {
     private const val PAGE = """<!doctype html><html dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>body{margin:0;min-height:100vh;background:#07163a linear-gradient(135deg,#07163a,#0b2f7a,#0e5a8f);color:#fff;font-family:sans-serif;padding:20px}
 main{max-width:420px;margin:auto;text-align:center}button,input{box-sizing:border-box;width:100%;margin-top:12px;padding:16px;border-radius:18px;border:1px solid #fff5;background:#ffffff1f;color:#fff;font-size:18px}
-input{direction:ltr}.go{background:#FFD400;color:#07163a;font-weight:bold}form{display:none}</style>
+input{direction:ltr;-webkit-user-select:text;user-select:text}.go{background:#FFD400;color:#07163a;font-weight:bold}form{display:none}</style>
 <main><h2>DIDAR HD</h2><p>زیادکردنی سەرچاوە</p>
-<button onclick="show(0)">لینکی M3U</button><form><input placeholder="http://server/list.m3u" required><button class=go>ناردن</button></form>
-<button onclick="show(1)">Xtream Codes</button><form><input placeholder="http://server:port" required><input placeholder=Username required autocapitalize=off><input placeholder=Password required autocapitalize=off><button class=go>ناردن</button></form>
-<button onclick="show(2)">MAC Portal</button><form><input placeholder="http://server:port/c/" required><input placeholder="00:1A:79:XX:XX:XX" required><button class=go>ناردن</button></form>
-<button onclick="show(3)">فایلی M3U</button><form><input type=file required><button class=go>ناردن</button></form>
+<button onclick="show(0)">لینکی M3U</button><form><input autocapitalize=off autocorrect=off spellcheck=false placeholder="http://server/list.m3u" required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
+<button onclick="show(1)">Xtream Codes</button><form><input autocapitalize=off autocorrect=off spellcheck=false placeholder="http://server:port" required><input autocapitalize=off autocorrect=off spellcheck=false placeholder=Username required><input autocapitalize=off autocorrect=off spellcheck=false placeholder=Password required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
+<button onclick="show(2)">MAC Portal</button><form><input autocapitalize=off autocorrect=off spellcheck=false placeholder="http://server:port/c/" required><input autocapitalize=off autocorrect=off spellcheck=false placeholder="00:1A:79:XX:XX:XX" required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
+<button onclick="show(3)">فایلی M3U</button><form><input type=file required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
 <p id=s></p></main>
 <script>var F=document.forms;
 function show(n){for(var i=0;i<F.length;i++)F[i].style.display=i==n?'block':'none'}

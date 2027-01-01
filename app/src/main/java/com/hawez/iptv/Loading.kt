@@ -17,7 +17,7 @@ internal fun MainActivity.askCode(error: String = "") {
     val p = getSharedPreferences("kurdtv", 0)
     ActivationScreen(this, p.getString("code", "") ?: "", error, shown.isNotEmpty()) { v ->
         val ed = p.edit()
-        if (v.startsWith("http", ignoreCase = true)) ed.putString("url", v).putString("code", "")
+        if (v.startsWith("http", ignoreCase = true)) ed.putString("url", v)
         else ed.putString("code", v).putString("url", "")
         ed.apply()
         load()
@@ -37,8 +37,9 @@ private fun isStream(link: String): Boolean {
 // "first": as the app opens, over the list kept on the device (Quick.kt): when the server's is the same, nothing is drawn again.
 internal fun MainActivity.load(first: Boolean = false) {
     val p = getSharedPreferences("kurdtv", 0)
-    val code = p.getString("code", "") ?: ""
     val direct = p.getString("url", "") ?: ""
+    // A source of one's own comes first; the code is kept beside it for the account card.
+    val code = if (direct.isEmpty()) p.getString("code", "") ?: "" else ""
     if (code.isEmpty() && direct.isEmpty()) return
     Thread {
         try {
@@ -55,7 +56,7 @@ internal fun MainActivity.load(first: Boolean = false) {
                     if (t.contains("#EXT-X-TARGETDURATION") || t.contains("#EXT-X-STREAM-INF")) oneChannel(direct) else t
                 }
             }
-            p.edit().putString("expires", if (own) null else Access.expires).apply()
+            if (code.isNotEmpty()) p.edit().putString("expires", Access.expires).apply()
             val parsed = if (first && Quick.same(text)) null else {
                 cacheFile.writeText(text)
                 M3u.parse(text, getString(R.string.other_group))
