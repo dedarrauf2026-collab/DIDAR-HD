@@ -7,17 +7,45 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-// The films and series of the user's own M3U (file or link, Xtream too), shown in DIDAR VOD beside the server's.
+// The films and series shown in DIDAR VOD beside the server's: those of the user's own M3U (file or link, Xtream
+// too), those found in the channel list (they are taken out of the channels), and the app's own (assets/films.m3u).
 object OwnVod {
-    @Volatile var items: List<VodItem> = emptyList()
+    @Volatile private var own: List<VodItem> = emptyList()
+    @Volatile private var listed: List<VodItem> = emptyList()
+    @Volatile private var builtIn: List<VodItem> = emptyList()
+    // One film or series once, wherever it came from.
+    val items: List<VodItem> get() = (own + listed + builtIn).distinctBy { if (it.series) "s:" + it.title else it.src }
     @Volatile private var from = ""
     private val main = Handler(Looper.getMainLooper())
     private val film = listOf(".mp4", ".mkv", ".avi", ".mov")
     private val episode = Regex("""^(.*?)[\s._-]*[Ss](\d{1,2})\s*[._-]?\s*[Ee](\d{1,4})""")
 
+    fun isFilm(url: String): Boolean {
+        val path = url.substringBefore('?').lowercase()
+        return "/movie/" in path || "/series/" in path || film.any { path.endsWith(it) }
+    }
+
+    // The channel list as it came: its films and series go to VOD, the channels are given back.
+    fun take(ch: List<Channel>): List<Channel> {
+        // One link on its own is what the user asked to watch: it stays a channel.
+        if (ch.size < 2) { listed = emptyList(); return ch }
+        val (films, live) = ch.partition { isFilm(it.url) }
+        listed = build(films.map { Found(it.name, it.logo, it.url, catOf(it.group)) })
+        return live
+    }
+
+    private fun catOf(group: String) = when {
+        "دۆبلاژ" in group -> "dub"
+        "کورد" in group -> "kurdi"
+        else -> "ownfilm"
+    }
+
     fun load(c: Context, again: Boolean, done: () -> Unit) {
+        if (builtIn.isEmpty()) try {
+            builtIn = c.assets.open("films.m3u").bufferedReader().use { parse(it.lineSequence(), "kurdi") }
+        } catch (_: Exception) {}
         val url = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE).getString("url", "") ?: ""
-        if (url != "file:own" && url != "mac:portal" && !url.startsWith("http")) { items = emptyList(); from = ""; return }
+        if (url != "file:own" && url != "mac:portal" && !url.startsWith("http")) { own = emptyList(); from = ""; return }
         val p = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
         val key = if (url == "mac:portal") url + p.getString("portal", "") + p.getString("mac", "") else url
         if (key == from && !again && url != "file:own") { done(); return }
@@ -31,35 +59,43 @@ object OwnVod {
                     h.readTimeout = 60_000
                     try { h.inputStream.bufferedReader().use { parse(it.lineSequence()) } } finally { h.disconnect() }
                 }
-                items = l
+                own = l
                 from = key
                 main.post { done() }
             } catch (_: Exception) {}
         }.start()
     }
 
-    private fun parse(lines: Sequence<String>): List<VodItem> {
-        val films = ArrayList<VodItem>()
-        val series = LinkedHashMap<String, Pair<String, ArrayList<Pair<Int, VodEp>>>>()
+    private class Found(val name: String, val logo: String, val url: String, val cat: String)
+
+    private fun parse(lines: Sequence<String>, cat: String = "ownfilm"): List<VodItem> {
+        val found = ArrayList<Found>()
         var info = ""
         for (raw in lines) {
             val s = raw.trim()
             if (s.startsWith("#EXTINF")) { info = s; continue }
             if (s.isEmpty() || s.startsWith("#") || info.isEmpty()) continue
-            val path = s.substringBefore('?').lowercase()
-            val isSeries = "/series/" in path
-            if (isSeries || "/movie/" in path || film.any { path.endsWith(it) }) {
+            if (isFilm(s)) {
                 val name = info.substringAfterLast("\",", info.substringAfter(',')).trim()
                 val logo = info.substringAfter("tvg-logo=\"", "").substringBefore('"')
-                val m = episode.find(name)
-                if (m != null) {
-                    val title = m.groupValues[1].trim().ifEmpty { name }
-                    val season = m.groupValues[2].toInt()
-                    val n = m.groupValues[3].toInt()
-                    series.getOrPut(title) { logo to ArrayList() }.second.add(season * 10000 + n to VodEp("ئەڵقەی $n", s, season))
-                } else films.add(VodItem("own:" + s.hashCode(), false, name, logo, "", "ownfilm", 0, false, s, emptyList()))
+                found.add(Found(name, logo, s, cat))
             }
             info = ""
+        }
+        return build(found)
+    }
+
+    private fun build(found: List<Found>): List<VodItem> {
+        val films = ArrayList<VodItem>()
+        val series = LinkedHashMap<String, Pair<String, ArrayList<Pair<Int, VodEp>>>>()
+        for (f in found) {
+            val m = episode.find(f.name)
+            if (m != null) {
+                val title = m.groupValues[1].trim().ifEmpty { f.name }
+                val season = m.groupValues[2].toInt()
+                val n = m.groupValues[3].toInt()
+                series.getOrPut(title) { f.logo to ArrayList() }.second.add(season * 10000 + n to VodEp("ئەڵقەی $n", f.url, season))
+            } else films.add(VodItem("own:" + f.url.hashCode(), false, f.name, f.logo, "", f.cat, 0, false, f.url, emptyList()))
         }
         return films + series.map { (title, v) ->
             VodItem("own:s:" + title.hashCode(), true, title, v.first, "", "ownseries", 0, false, "", v.second.sortedBy { it.first }.map { it.second })

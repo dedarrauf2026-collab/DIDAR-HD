@@ -328,7 +328,7 @@ class HomeActivity : AppCompatActivity() {
     // The last channel and the four before it, from the list the app keeps.
     private fun fillChannels() {
         Thread {
-            val all = try { M3u.parse(File(filesDir, "playlist.m3u").readText(), getString(R.string.other_group)) } catch (_: Exception) { emptyList() }
+            val all = try { M3u.parse(File(filesDir, "playlist.m3u").readText(), getString(R.string.other_group)).filterNot { OwnVod.isFilm(it.url) } } catch (_: Exception) { emptyList() }
             val urls = Lists.recent(this).ifEmpty { listOfNotNull(prefs.getString("last", null)) }
             val chans = urls.mapNotNull { u -> all.firstOrNull { it.url == u } }.ifEmpty { all.take(5) }
             runOnUiThread { showLast(chans.firstOrNull(), all.indexOf(chans.firstOrNull())); showRecent(chans.drop(1).take(4), all) }

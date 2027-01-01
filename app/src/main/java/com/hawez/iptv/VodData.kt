@@ -48,7 +48,7 @@ object VodData {
     @Volatile private var serverCats = listOf(VodCat("kurdi", "فیلمی کوردی", "فیلمی کوردی"), VodCat("dub", "فیلمی دۆبلاژی کوردی", "فیلمی دۆبلاژ"),
         VodCat("series", "زنجیرە", "زنجیرە"), VodCat("kids", "منداڵان", "منداڵان"), VodCat("doc", "دۆکیۆمێنتاری", "دۆکیۆمێنتاری"))
     val cats: List<VodCat> get() = serverCats +
-        (if (OwnVod.items.any { !it.series }) listOf(VodCat("ownfilm", "فیلمەکانی من", "فیلمی من")) else emptyList()) +
+        (if (OwnVod.items.any { it.cat == "ownfilm" }) listOf(VodCat("ownfilm", "فیلمەکانی من", "فیلمی من")) else emptyList()) +
         (if (OwnVod.items.any { it.series }) listOf(VodCat("ownseries", "زنجیرەکانی من", "زنجیرەی من")) else emptyList())
     fun catName(k: String) = cats.firstOrNull { it.id == k }?.name ?: ""
     // A child's profile has the children's alone (shown).
@@ -97,6 +97,8 @@ object VodData {
     // "done" is called on the main thread, once or twice; "err" when nothing at all could be shown.
     fun load(c: Context, again: Boolean, done: (List<VodItem>) -> Unit, err: (String) -> Unit) {
         OwnVod.load(c, again) { done(items) }
+        // The films already here are shown even when the server does not answer.
+        if (OwnVod.items.isNotEmpty()) done(items)
         loadServer(c, again, done, err)
     }
 

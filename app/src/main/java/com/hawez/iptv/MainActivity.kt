@@ -294,20 +294,22 @@ class MainActivity : PlayerScreen() {
     }
 
     internal fun setData(ch: List<Channel>) {
-        original = ch
-        Fresh.learn(this, ch)
-        master = ChannelOrder.apply(orderFile, Profiles.allowed(this, ch))
+        // Films and series are not channels: they go to DIDAR VOD (OwnVod.kt).
+        val live = OwnVod.take(ch)
+        original = live
+        Fresh.learn(this, live)
+        master = ChannelOrder.apply(orderFile, Profiles.allowed(this, live))
         playing?.let { old ->
-            val now = ch.firstOrNull { it.url == old.url }
+            val now = live.firstOrNull { it.url == old.url }
             if (now != null && now != old) {
                 playing = now
                 updateRadioBox(now)
             }
         }
         rebuild()
-        if (ch.isEmpty() && fullscreen) setFullscreen(false)
+        if (live.isEmpty() && fullscreen) setFullscreen(false)
         // The guide is read when the picture is there.
-        window.decorView.postDelayed({ Epg.load(M3u.epgUrl, ch) }, 5000)
+        window.decorView.postDelayed({ Epg.load(M3u.epgUrl, live) }, 5000)
     }
 
     fun rebuild() {
