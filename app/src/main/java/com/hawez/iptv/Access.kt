@@ -203,7 +203,15 @@ object Access {
                             moves++
                             continue
                         }
-                        if (status != 200) { why = "HTTP $status"; break }
+                        if (status != 200) {
+                            why = "HTTP $status"
+                            // Some servers send the list with an unusual status: it is taken if it is really there.
+                            if (status >= 400) {
+                                val body = c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                                if (body.contains("#EXTINF")) return body
+                            }
+                            break
+                        }
                         // A video with no ending on its link is one channel: reading it as text would never end.
                         val type = c.contentType?.lowercase(Locale.US) ?: ""
                         if (type.startsWith("video/") && "mpegurl" !in type) return "#EXTM3U\n#EXTINF:-1,LIVE\n$link\n"
