@@ -45,15 +45,18 @@ class VodCat(val id: String, val name: String, val short: String)
 
 object VodData {
     // The categories, in their order, as the server sends them with the films (vodcats.js); these until it has.
-    @Volatile var cats = listOf(VodCat("kurdi", "فیلمی کوردی", "فیلمی کوردی"), VodCat("dub", "فیلمی دۆبلاژی کوردی", "فیلمی دۆبلاژ"),
+    @Volatile private var serverCats = listOf(VodCat("kurdi", "فیلمی کوردی", "فیلمی کوردی"), VodCat("dub", "فیلمی دۆبلاژی کوردی", "فیلمی دۆبلاژ"),
         VodCat("series", "زنجیرە", "زنجیرە"), VodCat("kids", "منداڵان", "منداڵان"), VodCat("doc", "دۆکیۆمێنتاری", "دۆکیۆمێنتاری"))
-        private set
+    val cats: List<VodCat> get() = serverCats +
+        (if (OwnVod.items.any { !it.series }) listOf(VodCat("ownfilm", "فیلمەکانی من", "فیلمی من")) else emptyList()) +
+        (if (OwnVod.items.any { it.series }) listOf(VodCat("ownseries", "زنجیرەکانی من", "زنجیرەی من")) else emptyList())
     fun catName(k: String) = cats.firstOrNull { it.id == k }?.name ?: ""
     // A child's profile has the children's alone (shown).
     fun catsOf(c: Context) = if (Profiles.now(c).kids) cats.filter { it.id == "kids" } else cats
 
     private const val FRESH_MS = 30 * 60_000L
-    @Volatile var items: List<VodItem> = emptyList()
+    @Volatile private var server: List<VodItem> = emptyList()
+    val items: List<VodItem> get() = server + OwnVod.items
     // N5: the ten most watched of the last seven days, as the server counts them.
     @Volatile var top: List<String> = emptyList()
     @Volatile private var at = 0L
@@ -69,7 +72,7 @@ object VodData {
         val cs = root.optJSONArray("cats") ?: JSONArray()
         val got = (0 until cs.length()).mapNotNull { cs.optJSONObject(it) }.filter { it.optString("id").isNotEmpty() && it.optString("n").isNotEmpty() }
             .map { VodCat(it.optString("id"), it.optString("n"), it.optString("s").ifEmpty { it.optString("n") }) }
-        if (got.isNotEmpty()) cats = got
+        if (got.isNotEmpty()) serverCats = got
         val out = ArrayList<VodItem>()
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
@@ -93,12 +96,17 @@ object VodData {
     // The list: at once from what is kept, then from the server when it is older than half an hour (or "again").
     // "done" is called on the main thread, once or twice; "err" when nothing at all could be shown.
     fun load(c: Context, again: Boolean, done: (List<VodItem>) -> Unit, err: (String) -> Unit) {
+        OwnVod.load(c, again) { done(items) }
+        loadServer(c, again, done, err)
+    }
+
+    private fun loadServer(c: Context, again: Boolean, done: (List<VodItem>) -> Unit, err: (String) -> Unit) {
         val p = prefs(c)
-        if (items.isEmpty()) {
-            try { items = parse(p.getString("vod_list", "") ?: "") ; at = p.getLong("vod_at", 0L) } catch (_: Exception) {}
+        if (server.isEmpty()) {
+            try { server = parse(p.getString("vod_list", "") ?: "") ; at = p.getLong("vod_at", 0L) } catch (_: Exception) {}
         }
-        if (items.isNotEmpty()) done(items)
-        if (!again && items.isNotEmpty() && System.currentTimeMillis() - at < FRESH_MS) return
+        if (server.isNotEmpty()) done(items)
+        if (!again && server.isNotEmpty() && System.currentTimeMillis() - at < FRESH_MS) return
         if (Guard.found(c) != null) { if (items.isEmpty()) err("VOD لەگەڵ VPN یان ئەپی گرتنی لینک کار ناکات"); return }
         val code = p.getString("code", "") ?: ""
         val u = c.getString(R.string.api_url).trimEnd('/') + "/vod?code=" + URLEncoder.encode(code, "UTF-8") + "&device=" + Access.deviceKey(c)
@@ -113,10 +121,10 @@ object VodData {
                     h.inputStream.bufferedReader().use { it.readText() }
                 } finally { h.disconnect() }
                 val l = parse(text)
-                items = l
+                server = l
                 at = System.currentTimeMillis()
                 prefs(app).edit().putString("vod_list", text).putLong("vod_at", at).apply()
-                main.post { done(l) }
+                main.post { done(items) }
             } catch (e: Exception) {
                 val why = if (e.message == "code") "کۆدەکەت بۆ VOD کار ناکات" else "ئینتەرنێت نییە یان سێرڤەر وەڵام نادات"
                 main.post { if (items.isEmpty()) err(why) }

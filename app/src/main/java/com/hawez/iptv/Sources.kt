@@ -220,6 +220,65 @@ object Sources {
         try { return JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
     }
 
+    private class Film(val cmd: String, val episode: Int)
+    private val films = java.util.concurrent.ConcurrentHashMap<String, Film>()
+
+    private fun login(c: Context) {
+        val p = prefs(c)
+        val base = (p.getString("portal", "") ?: "").trimEnd('/').removeSuffix("/c")
+        api = if (base.endsWith("stalker_portal")) "$base/server/load.php" else "$base/portal.php"
+        mac = p.getString("mac", "") ?: ""
+        bearer = ""
+        bearer = ask("type=stb&action=handshake").getJSONObject("js").getString("token")
+        ask("type=stb&action=get_profile")
+    }
+
+    // Every row of a paged list of the portal, up to "pages" pages.
+    private fun rows(query: String, pages: Int): List<JSONObject> {
+        val out = ArrayList<JSONObject>()
+        for (page in 1..pages) {
+            val js = ask("$query&p=$page").optJSONObject("js") ?: break
+            val d = js.optJSONArray("data") ?: break
+            for (i in 0 until d.length()) d.optJSONObject(i)?.let { out.add(it) }
+            if (d.length() == 0 || out.size >= js.optInt("total_items")) break
+        }
+        return out
+    }
+
+    // The films and series of the MAC portal, for DIDAR VOD. Their real links are asked for when they are played.
+    fun vod(c: Context): List<VodItem> {
+        login(c)
+        start()
+        val out = ArrayList<VodItem>()
+        fun add(o: JSONObject, series: Boolean, src: String, eps: List<VodEp>) = out.add(VodItem(
+            "own:mac:${if (series) "s" else "f"}${o.optString("id")}", series, o.optString("name"),
+            o.optString("screenshot_uri").takeIf { it.startsWith("http") } ?: "", o.optString("description"),
+            if (series) "ownseries" else "ownfilm", o.optString("year").take(4).toIntOrNull() ?: 0, false, src, eps))
+        fun link(key: String, cmd: String, episode: Int): String {
+            films[key] = Film(cmd, episode)
+            return "http://127.0.0.1:$PORT/v/$key"
+        }
+        for (o in rows("type=vod&action=get_ordered_list&category=*&sortby=added", 100)) {
+            val cmd = o.optString("cmd")
+            if (cmd.isNotEmpty() && o.optString("is_series") != "1") add(o, false, link("f${o.optString("id")}", cmd, 0), emptyList())
+        }
+        try {
+            for (o in rows("type=series&action=get_ordered_list&category=*&sortby=added", 10)) {
+                val id = o.optString("id")
+                val eps = ArrayList<VodEp>()
+                rows("type=series&action=get_ordered_list&movie_id=${Uri.encode(id)}", 3).reversed().forEachIndexed { s, season ->
+                    val numbers = season.optJSONArray("series") ?: return@forEachIndexed
+                    for (i in 0 until numbers.length()) {
+                        val n = numbers.optInt(i)
+                        eps.add(VodEp("ئەڵقەی $n", link("s${s}e${n}_${id.filter { it.isLetterOrDigit() }}", season.optString("cmd"), n), s + 1))
+                    }
+                }
+                if (eps.isNotEmpty()) add(o, true, "", eps)
+            }
+        } catch (_: Exception) {}   // a portal with no series of its own
+        return out
+    }
+
     // The channel list of the MAC portal, as an M3U. Each address points back here, where the real link is asked for.
     fun mac(c: Context): String {
         val p = prefs(c)
@@ -292,6 +351,11 @@ object Sources {
         if (path.startsWith("/p/") && k.inetAddress.isLoopbackAddress) {
             val cmd = cmds.getOrNull(path.substring(3).toIntOrNull() ?: -1) ?: return send("404 Not Found", "text/plain", "")
             val got = ask("type=itv&action=create_link&cmd=${Uri.encode(cmd)}").getJSONObject("js").getString("cmd")
+            return send("302 Found", "text/plain", "", "Location: ${got.substringAfterLast(' ')}\r\n")
+        }
+        if (path.startsWith("/v/") && k.inetAddress.isLoopbackAddress) {
+            val film = films[path.substring(3)] ?: return send("404 Not Found", "text/plain", "")
+            val got = ask("type=vod&action=create_link&cmd=${Uri.encode(film.cmd)}&series=${if (film.episode > 0) film.episode.toString() else ""}").getJSONObject("js").getString("cmd")
             return send("302 Found", "text/plain", "", "Location: ${got.substringAfterLast(' ')}\r\n")
         }
         val a = owner
