@@ -34,6 +34,7 @@ internal fun MainActivity.load(first: Boolean = false) {
         try {
             val own = code.isEmpty() && (direct.startsWith("file:") || direct.startsWith("mac:"))
             val text = when {
+                direct == "file:kurdi" -> assets.open("kurdi.m3u").bufferedReader().use { it.readText() }
                 own && direct.startsWith("file:") -> java.io.File(filesDir, "own.m3u").readText()
                 own -> Sources.mac(this)
                 else -> Access.fetch(if (code.isNotEmpty()) Access.resolve(this, code) else direct)
