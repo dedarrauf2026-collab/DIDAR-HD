@@ -27,8 +27,8 @@ object Sources {
     const val PICK = 7001
     private const val PORT = 8765
     private var server: ServerSocket? = null
-    private var token = ""
-    private var reload: () -> Unit = {}
+    internal var token = ""
+    internal var reload: () -> Unit = {}
 
     // The MAC portal in use.
     private var api = ""
@@ -37,7 +37,7 @@ object Sources {
     @Volatile
     private var cmds = listOf<String>()
 
-    private fun prefs(c: Context) = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
+    internal fun prefs(c: Context) = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
 
     // A link or an account is taken in whatever way it was written. The kind asked for (ts, m3u8, mpegts,
     // m3u or m3u_plus) is kept as written; ts is asked for only when no kind is named.
@@ -64,7 +64,7 @@ object Sources {
     }
 
     // Playlist: every source added is kept, with the day it was added and, for Xtream, the day it ends.
-    private fun saved(c: Context): List<JSONObject> = try {
+    internal fun saved(c: Context): List<JSONObject> = try {
         val arr = org.json.JSONArray(prefs(c).getString("playlists", "[]"))
         (0 until arr.length()).map { arr.getJSONObject(it) }
     } catch (_: Exception) { emptyList() }
@@ -97,7 +97,7 @@ object Sources {
     }
 
     // For Xtream: asks the server when the account ends.
-    private fun expiry(c: Context, url: String, mac: String) {
+    internal fun expiry(c: Context, url: String, mac: String) {
         if (!url.contains("/get.php?", true)) return
         Thread {
             try {
@@ -114,14 +114,16 @@ object Sources {
     }
 
     // The playlists as the phone page sees them.
-    private fun id(o: JSONObject) =
+    internal fun id(o: JSONObject) =
         listOf("url", "file", "portal", "mac", "added").joinToString("|") { o.optString(it) }.hashCode().toString()
 
     private fun listJson(c: Context) = org.json.JSONArray(saved(c).reversed().map {
-        JSONObject(it.toString()).put("id", id(it))
+        val o = JSONObject(it.toString()).put("id", id(it))
+        daysLeft(it.optString("expires"), System.currentTimeMillis())?.let { d -> o.put("left", d) }
+        o
     }).toString()
 
-    private fun inUse(a: Activity, o: JSONObject): Boolean {
+    internal fun inUse(a: Activity, o: JSONObject): Boolean {
         val p = prefs(a)
         val url = o.optString("url")
         if (p.getString("url", "") != url) return false
@@ -132,7 +134,7 @@ object Sources {
         return true
     }
 
-    private fun remove(a: Activity, key: String): Boolean {
+    internal fun remove(a: Activity, key: String): Boolean {
         val list = saved(a)
         val o = list.firstOrNull { id(it) == key } ?: return false
         val current = inUse(a, o)
@@ -148,7 +150,7 @@ object Sources {
     }
 
     // [first] is the link, or the portal address for MAC; [second] is the MAC address.
-    private fun edit(a: Activity, key: String, name: String, first: String, second: String): Boolean {
+    internal fun edit(a: Activity, key: String, name: String, first: String, second: String, ends: String? = null): Boolean {
         val list = saved(a)
         val o = list.firstOrNull { id(it) == key } ?: return false
         val current = inUse(a, o)
@@ -164,6 +166,12 @@ object Sources {
         }
         val moved = id(n) != id(o)
         if (moved) n.remove("expires")
+        // [ends] is a date written by hand (2027-12-31); empty takes it off, null leaves it as it is.
+        if (ends != null && ends != o.optString("expires")) {
+            if (ends.isEmpty()) n.remove("expires")
+            else if (daysLeft(ends, System.currentTimeMillis()) != null) n.put("expires", ends)
+            else return false
+        }
         keep(a, list.map { if (id(it) == key) n else it })
         if (moved) {
             expiry(a, n.optString("url"), n.optString("mac"))
@@ -177,53 +185,13 @@ object Sources {
         return true
     }
 
-    private fun open(a: Activity, o: JSONObject) {
+    internal fun open(a: Activity, o: JSONObject) {
         val url = o.optString("url")
         if (url == "file:own") File(a.filesDir, o.optString("file")).copyTo(File(a.filesDir, "own.m3u"), true)
         val e = prefs(a).edit().putString("url", url)
         if (url == "mac:portal") e.putString("portal", o.optString("portal")).putString("mac", o.optString("mac"))
         e.apply()
         reload()
-    }
-
-    fun playlists(a: Activity, done: () -> Unit) {
-        reload = done
-        val box = column(a)
-        val d = glass(a, "Playlist", box)
-        // The list of the code, to go back to.
-        if (!prefs(a).getString("code", "").isNullOrEmpty()) box.addView(row(a, "لیستی DIDAR (کۆد)") {
-            d.dismiss()
-            prefs(a).edit().putString("url", "").apply()
-            reload()
-        }, under(a, 10))
-        // The channels built into the app: a list of its own, never mixed with an added source.
-        box.addView(row(a, "کەناڵە هەمیشەییەکان") {
-            d.dismiss()
-            prefs(a).edit().putString("url", "file:kurdi").apply()
-            reload()
-        }, under(a, 10))
-        for (o in saved(a).reversed()) {
-            val end = o.optString("expires")
-            val left = daysLeft(end, System.currentTimeMillis())
-            val until = if (left == null) "بەسەرچوون: نەزانراو"
-                else "بەسەرچوون: $end · " + if (left < 0) "بەسەرچووە" else "$left ڕۆژ ماوە"
-            val r = row(a, "${o.optString("name")}\nزیادکراوە: ${o.optString("added")}\n$until") {
-                d.dismiss()
-                open(a, o)
-            }
-            // A long press takes it off the list.
-            r.setOnLongClickListener {
-                keep(a, saved(a).filterNot { it.toString() == o.toString() })
-                d.dismiss()
-                playlists(a, done)
-                true
-            }
-            box.addView(r, under(a, 10))
-        }
-        box.addView(label(a, "بۆ سڕینەوە، دوگمەی OK ڕابگرە", 13f, "#CCFFFFFF"), under(a, 10))
-        box.addView(row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }, under(a, 12))
-        d.show()
-        fit(a, d)
     }
 
     private fun say(a: Activity, s: String) = a.runOnUiThread { Toast.makeText(a, s, Toast.LENGTH_LONG).show() }
@@ -251,9 +219,9 @@ object Sources {
         }.start()
     }
 
-    private fun form(a: Activity, title: String, hints: List<String>, ok: (List<String>) -> Unit) {
+    internal fun form(a: Activity, title: String, hints: List<String>, init: List<String> = emptyList(), need: Int = hints.size, ok: (List<String>) -> Unit) {
         val box = column(a)
-        val fields = hints.map { h ->
+        val fields = hints.mapIndexed { n, h ->
             val e = EditText(a)
             e.hint = h
             e.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -263,6 +231,7 @@ object Sources {
                     .showSoftInput(e, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
             }
             e.setSingleLine()
+            e.setText(init.getOrElse(n) { "" })
             e.textDirection = View.TEXT_DIRECTION_LTR
             e.setTextColor(android.graphics.Color.WHITE)
             e.setHintTextColor(android.graphics.Color.parseColor("#88FFFFFF"))
@@ -277,7 +246,7 @@ object Sources {
         }, under(a, 10))
         box.addView(row(a, a.getString(R.string.act_button), "#FFD400") {
             val v = fields.map { it.text.toString().trim() }
-            if (v.all { it.isNotEmpty() }) {
+            if (v.take(need).all { it.isNotEmpty() }) {
                 d.dismiss()
                 ok(v)
             }
@@ -293,7 +262,7 @@ object Sources {
 
     // All the ways to add a source, in one list. [chosen] runs when one of them is picked.
     fun menu(a: Activity, chosen: () -> Unit, done: () -> Unit) {
-        val names = listOf("لینکی M3U", "Xtream Codes", "MAC Portal", "فایلی M3U", "ناردن بە QR")
+        val names = listOf("لینکی M3U", "Xtream Codes", "MAC Portal", "فایلی M3U")
         val box = column(a)
         val d = glass(a, "زیادکردنی سەرچاوە", box)
         val rows = names.mapIndexed { i, name ->
@@ -304,8 +273,7 @@ object Sources {
                     0 -> link(a, done)
                     1 -> xtream(a, done)
                     2 -> portal(a, done)
-                    3 -> pick(a, done)
-                    else -> qr(a, done)
+                    else -> pick(a, done)
                 }
             }
         }
@@ -317,7 +285,7 @@ object Sources {
     }
 
     // The look of the app's own windows: its dark blue, with rows of glass on it.
-    private fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
+    internal fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
 
     private fun column(a: Activity): LinearLayout {
         val c = LinearLayout(a)
@@ -374,7 +342,7 @@ object Sources {
         return d
     }
 
-    private fun fit(a: Activity, d: android.app.Dialog) {
+    internal fun fit(a: Activity, d: android.app.Dialog) {
         val width = minOf(a.resources.displayMetrics.widthPixels - dp(a, 32), dp(a, 420))
         d.window?.setLayout(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
     }
@@ -499,7 +467,7 @@ object Sources {
     }
 
     @Synchronized
-    private fun start() {
+    internal fun start() {
         if (server != null) return
         val s = ServerSocket(PORT)
         server = s
@@ -511,7 +479,7 @@ object Sources {
         }.start()
     }
 
-    private var owner: Activity? = null
+    internal var owner: Activity? = null
 
     private fun line(i: InputStream): String {
         val b = StringBuilder()
@@ -564,7 +532,7 @@ object Sources {
         if (mp[0] == "LIST") return send("200 OK", "application/json", listJson(a))
         if (mp[0] == "DEL" || mp[0] == "EDIT") {
             val done = if (mp[0] == "DEL") remove(a, mp.getOrElse(1) { "" })
-                else edit(a, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" })
+                else edit(a, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" }, mp.getOrNull(5))
             return send("200 OK", "text/plain", if (done) "کرا" else "نەکرا")
         }
         val ok = if (mp.size == 3 && mp[0] == "MAC") {
@@ -598,41 +566,15 @@ function el(t,txt,p){var e=document.createElement(t);if(txt)e.textContent=txt;p.
 async function load(){var box=document.getElementById('pl');try{var list=JSON.parse(await send('LIST'))}catch(e){box.textContent='نەگەیشتە تیڤی';return}
 box.textContent='';if(!list.length)el('p','هیچ پلەیلیستێک زیاد نەکراوە',box);
 list.forEach(function(o){var c=el('div','',box);c.style.cssText='margin-top:16px;border-top:1px solid #fff5;padding-top:8px';
-el('b',o.name,c);el('p',o.added+(o.expires?' · '+o.expires:''),c);
+el('b',o.name,c);el('p','زیادکراوە: '+o.added,c);el('p',o.expires?'بەسەرچوون: '+o.expires+' · '+(o.left<0?'بەسەرچووە':o.left+' ڕۆژ ماوە'):'بەسەرچوون: نەزانراو',c);
 var ed=el('button','دەستکاری',c),del=el('button','سڕینەوە',c),f=el('div','',c);
 function field(v,h){var i=el('input','',f);i.value=v||'';i.placeholder=h;i.autocapitalize='off';i.spellcheck=false;return i}
 ed.onclick=function(){if(f.firstChild){f.textContent='';return}
 var name=field(o.name,'ناو'),a,m;
 if(o.url=='mac:portal'){a=field(o.portal,'Portal');m=field(o.mac,'MAC')}else if(o.url!='file:own')a=field(o.url,'Link');
+var d=field(o.expires,'2027-12-31');
 var ok=el('button','پاشەکەوتکردن',f);ok.className='go';
-ok.onclick=async function(){try{s.textContent=await send(['EDIT',o.id,name.value,a?a.value:'',m?m.value:''].join('\n'));load()}catch(e){s.textContent='نەگەیشتە تیڤی'}}};
+ok.onclick=async function(){try{s.textContent=await send(['EDIT',o.id,name.value,a?a.value:'',m?m.value:'',d.value.trim()].join('\n'));load()}catch(e){s.textContent='نەگەیشتە تیڤی'}}};
 del.onclick=async function(){if(!confirm('دڵنیایت لە سڕینەوەی '+o.name+'؟'))return;try{s.textContent=await send('DEL\n'+o.id);load()}catch(e){s.textContent='نەگەیشتە تیڤی'}}})}
 load()</script>"""
-
-    fun qr(a: Activity, done: () -> Unit) {
-        reload = done
-        owner = a
-        val ip = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
-        if (ip == null) { say(a, "تیڤییەکە بە Wi-Fi ـەوە ببەستە"); return }
-        try { start() } catch (_: Exception) { say(a, "نەکرا، ئەپەکە دابخە و بیکەرەوە"); return }
-        token = UUID.randomUUID().toString().take(8)
-        val url = "http://$ip:$PORT/?t=$token"
-        val m = Qr.make(url) ?: return
-        val v = ImageView(a)
-        v.setImageDrawable(QrDrawable(m))
-        val box = column(a)
-        box.gravity = android.view.Gravity.CENTER_HORIZONTAL
-        val d = glass(a, "بە مۆبایل بیخوێنەوە", box)
-        box.addView(label(a, "مۆبایل و تیڤی لەسەر هەمان Wi-Fi بن", 14f, "#CCFFFFFF"), under(a, 4))
-        val side = LinearLayout.LayoutParams(dp(a, 240), dp(a, 240))
-        side.topMargin = dp(a, 12)
-        box.addView(v, side)
-        val cancel = row(a, a.getString(R.string.cancel), "#99FFFFFF") { d.dismiss() }
-        box.addView(cancel, under(a, 14))
-        d.setOnDismissListener { token = "" }
-        d.show()
-        fit(a, d)
-        cancel.requestFocus()
-    }
 }

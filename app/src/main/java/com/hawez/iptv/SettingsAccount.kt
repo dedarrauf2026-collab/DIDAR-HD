@@ -12,7 +12,8 @@ import android.widget.LinearLayout
 // SettingsScreen.kt so each file stays small.)
 internal fun SettingsScreen.account() {
     val code = prefs.getString("code", "") ?: ""
-    val expires = (if (code.isEmpty()) null else prefs.getString("expires", null)) ?: ""
+    // The end of the source being watched; with no added source, the end of the code.
+    val expires = Sources.activeEnd(a)
     val days = daysLeft(expires, System.currentTimeMillis())
     val color = when {
         expires == "none" -> "#2EE59D"
@@ -67,8 +68,8 @@ internal fun SettingsScreen.account() {
     right.addView(dev, lp())
     right.addView(button("نوێکردنەوەی لیستی کەناڵەکان", 'y') { dialog.dismiss(); onRefresh() }, lp(top = 8f))
     right.addView(button("گۆڕینی کۆدی چالاککردن") { dialog.dismiss(); onCode() }, lp(top = 8f))
-    right.addView(button("زیادکردنی سەرچاوە") { Sources.menu(a, { dialog.dismiss() }, onRefresh) }, lp(top = 8f))
-    right.addView(button("Playlist", 'y') { dialog.dismiss(); Sources.playlists(a, onRefresh) }, lp(top = 8f))
+    right.addView(button("زیادکردنی سەرچاوە") { dialog.dismiss(); Sources.page(a, onRefresh) }, lp(top = 8f))
+    right.addView(button("Playlist", 'y') { dialog.dismiss(); Sources.page(a, onRefresh) }, lp(top = 8f))
     right.addView(button("گەڕاندنەوەی ڕیزبەندی کەناڵەکان") { dialog.dismiss(); onResetOrder() }, lp(top = 8f))
     add(pair(left, right), 12f)
 }
