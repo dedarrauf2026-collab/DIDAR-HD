@@ -93,16 +93,88 @@ object Sources {
         o.put("name", name)
         fun same(x: JSONObject) = url != "file:own" && x.optString("url") == url && x.optString("mac") == o.optString("mac")
         keep(c, saved(c).filterNot { same(it) } + o)
-        if (url.contains("/get.php?", true)) Thread {
+        expiry(c, url, o.optString("mac"))
+    }
+
+    // For Xtream: asks the server when the account ends.
+    private fun expiry(c: Context, url: String, mac: String) {
+        if (!url.contains("/get.php?", true)) return
+        Thread {
             try {
                 val link = URL(url.replace("/get.php?", "/player_api.php?", true)).openConnection() as HttpURLConnection
                 link.connectTimeout = 15000
                 link.readTimeout = 20000
                 val end = JSONObject(link.inputStream.bufferedReader().use { it.readText() })
                     .getJSONObject("user_info").optString("exp_date").toLongOrNull()
-                if (end != null) keep(c, saved(c).map { if (same(it)) it.put("expires", day(end * 1000)) else it })
+                if (end != null) keep(c, saved(c).map {
+                    if (it.optString("url") == url && it.optString("mac") == mac) it.put("expires", day(end * 1000)) else it
+                })
             } catch (_: Exception) {}
         }.start()
+    }
+
+    // The playlists as the phone page sees them.
+    private fun id(o: JSONObject) =
+        listOf("url", "file", "portal", "mac", "added").joinToString("|") { o.optString(it) }.hashCode().toString()
+
+    private fun listJson(c: Context) = org.json.JSONArray(saved(c).reversed().map {
+        JSONObject(it.toString()).put("id", id(it))
+    }).toString()
+
+    private fun inUse(a: Activity, o: JSONObject): Boolean {
+        val p = prefs(a)
+        val url = o.optString("url")
+        if (p.getString("url", "") != url) return false
+        if (url == "mac:portal") return p.getString("portal", "") == o.optString("portal") && p.getString("mac", "") == o.optString("mac")
+        if (url == "file:own") return try {
+            File(a.filesDir, "own.m3u").readText() == File(a.filesDir, o.optString("file")).readText()
+        } catch (_: Exception) { false }
+        return true
+    }
+
+    private fun remove(a: Activity, key: String): Boolean {
+        val list = saved(a)
+        val o = list.firstOrNull { id(it) == key } ?: return false
+        val current = inUse(a, o)
+        keep(a, list.filterNot { id(it) == key })
+        o.optString("file").takeIf { it.isNotEmpty() }?.let { File(a.filesDir, it).delete() }
+        // The one being watched was deleted: go back to the code's list, or the built-in channels.
+        if (current) {
+            val back = if (prefs(a).getString("code", "").isNullOrEmpty()) "file:kurdi" else ""
+            prefs(a).edit().putString("url", back).apply()
+            a.runOnUiThread { reload() }
+        }
+        return true
+    }
+
+    // [first] is the link, or the portal address for MAC; [second] is the MAC address.
+    private fun edit(a: Activity, key: String, name: String, first: String, second: String): Boolean {
+        val list = saved(a)
+        val o = list.firstOrNull { id(it) == key } ?: return false
+        val current = inUse(a, o)
+        val url = o.optString("url")
+        val n = JSONObject(o.toString())
+        if (name.isNotEmpty()) n.put("name", name)
+        if (url == "mac:portal") {
+            if (first.isEmpty() || second.isEmpty()) return false
+            n.put("portal", http(first)).put("mac", second.uppercase())
+        } else if (url != "file:own") {
+            if (first.isEmpty()) return false
+            n.put("url", tidy(http(first)))
+        }
+        val moved = id(n) != id(o)
+        if (moved) n.remove("expires")
+        keep(a, list.map { if (id(it) == key) n else it })
+        if (moved) {
+            expiry(a, n.optString("url"), n.optString("mac"))
+            if (current) {
+                val e = prefs(a).edit().putString("url", n.optString("url"))
+                if (url == "mac:portal") e.putString("portal", n.optString("portal")).putString("mac", n.optString("mac"))
+                e.apply()
+                a.runOnUiThread { reload() }
+            }
+        }
+        return true
     }
 
     private fun open(a: Activity, o: JSONObject) {
@@ -489,11 +561,16 @@ object Sources {
         }
         val text = String(body, Charsets.UTF_8).trim()
         val mp = text.split("\n").map { it.trim() }
+        if (mp[0] == "LIST") return send("200 OK", "application/json", listJson(a))
+        if (mp[0] == "DEL" || mp[0] == "EDIT") {
+            val done = if (mp[0] == "DEL") remove(a, mp.getOrElse(1) { "" })
+                else edit(a, mp.getOrElse(1) { "" }, mp.getOrElse(2) { "" }, mp.getOrElse(3) { "" }, mp.getOrElse(4) { "" })
+            return send("200 OK", "text/plain", if (done) "کرا" else "نەکرا")
+        }
         val ok = if (mp.size == 3 && mp[0] == "MAC") {
             prefs(a).edit().putString("portal", mp[1]).putString("mac", mp[2].uppercase()).apply()
             use(a, "mac:portal"); true
         } else if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
-        if (ok) token = ""
         send("200 OK", "text/plain", if (ok) "نێردرا، سەیری تیڤی بکە" else "M3U یان لینک نییە")
     }
 
@@ -506,7 +583,7 @@ input{direction:ltr;-webkit-user-select:text;user-select:text}.go{background:#FF
 <button onclick="show(1)">Xtream Codes</button><form><input autocapitalize=off autocorrect=off spellcheck=false placeholder="http://server:port" required><input autocapitalize=off autocorrect=off spellcheck=false placeholder=Username required><input autocapitalize=off autocorrect=off spellcheck=false placeholder=Password required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
 <button onclick="show(2)">MAC Portal</button><form><input autocapitalize=off autocorrect=off spellcheck=false placeholder="http://server:port/c/" required><input autocapitalize=off autocorrect=off spellcheck=false placeholder="00:1A:79:XX:XX:XX" required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
 <button onclick="show(3)">فایلی M3U</button><form><input type=file required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
-<p id=s></p></main>
+<p id=s></p><h3>پلەیلیستەکانم</h3><div id=pl></div></main>
 <script>var F=document.forms;
 function show(n){for(var i=0;i<F.length;i++)F[i].style.display=i==n?'block':'none'}
 function web(u){u=u.trim();return (/^http/i.test(u)?u:'http://'+u).replace(/[/]+${'$'}/,'')}
@@ -515,7 +592,22 @@ if(n==0)x=web(v[0].value);
 if(n==1)x=web(v[0].value)+'/get.php?username='+encodeURIComponent(v[1].value.trim())+'&password='+encodeURIComponent(v[2].value.trim())+'&type=m3u_plus&output=ts';
 if(n==2)x='MAC\n'+web(v[0].value)+'\n'+v[1].value.trim();
 if(n==3)x=await v[0].files[0].text();
-s.textContent='...';try{var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text()}catch(err){s.textContent='نەگەیشتە تیڤی، دووبارە هەوڵ بدە'}}})</script>"""
+s.textContent='...';try{var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text();setTimeout(load,500)}catch(err){s.textContent='نەگەیشتە تیڤی، دووبارە هەوڵ بدە'}}})
+async function send(b){var r=await fetch(location.href,{method:'POST',body:b});if(!r.ok)throw 0;return r.text()}
+function el(t,txt,p){var e=document.createElement(t);if(txt)e.textContent=txt;p.appendChild(e);return e}
+async function load(){var box=document.getElementById('pl');try{var list=JSON.parse(await send('LIST'))}catch(e){box.textContent='نەگەیشتە تیڤی';return}
+box.textContent='';if(!list.length)el('p','هیچ پلەیلیستێک زیاد نەکراوە',box);
+list.forEach(function(o){var c=el('div','',box);c.style.cssText='margin-top:16px;border-top:1px solid #fff5;padding-top:8px';
+el('b',o.name,c);el('p',o.added+(o.expires?' · '+o.expires:''),c);
+var ed=el('button','دەستکاری',c),del=el('button','سڕینەوە',c),f=el('div','',c);
+function field(v,h){var i=el('input','',f);i.value=v||'';i.placeholder=h;i.autocapitalize='off';i.spellcheck=false;return i}
+ed.onclick=function(){if(f.firstChild){f.textContent='';return}
+var name=field(o.name,'ناو'),a,m;
+if(o.url=='mac:portal'){a=field(o.portal,'Portal');m=field(o.mac,'MAC')}else if(o.url!='file:own')a=field(o.url,'Link');
+var ok=el('button','پاشەکەوتکردن',f);ok.className='go';
+ok.onclick=async function(){try{s.textContent=await send(['EDIT',o.id,name.value,a?a.value:'',m?m.value:''].join('\n'));load()}catch(e){s.textContent='نەگەیشتە تیڤی'}}};
+del.onclick=async function(){if(!confirm('دڵنیایت لە سڕینەوەی '+o.name+'؟'))return;try{s.textContent=await send('DEL\n'+o.id);load()}catch(e){s.textContent='نەگەیشتە تیڤی'}}})}
+load()</script>"""
 
     fun qr(a: Activity, done: () -> Unit) {
         reload = done
