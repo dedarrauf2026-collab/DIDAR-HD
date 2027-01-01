@@ -52,7 +52,7 @@ internal fun MainActivity.load(first: Boolean = false) {
                 // One stream (ts, mpegts, mp4, mpd, rtsp, rtmp) is not a list: it is shown as one channel.
                 isStream(direct) -> oneChannel(direct)
                 // An .m3u8 may be a list of channels or a single HLS stream; its own lines tell which.
-                else -> Access.fetch(direct).let { t ->
+                else -> Access.fromProvider(direct).let { t ->
                     if (t.contains("#EXT-X-TARGETDURATION") || t.contains("#EXT-X-STREAM-INF")) oneChannel(direct) else t
                 }
             }

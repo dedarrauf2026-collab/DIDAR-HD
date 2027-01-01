@@ -177,7 +177,7 @@ object Access {
     // The list from the provider itself. Some refuse one kind of caller and take another, so a few are tried;
     // a move from http to https (or back) is followed by hand. What went wrong is said without the address,
     // which holds the name and password.
-    private fun fromProvider(link: String): String {
+    fun fromProvider(link: String): String {
         var why = ""
         val callers = listOf(
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
@@ -204,8 +204,12 @@ object Access {
                             continue
                         }
                         if (status != 200) { why = "HTTP $status"; break }
+                        // A video with no ending on its link is one channel: reading it as text would never end.
+                        val type = c.contentType?.lowercase(Locale.US) ?: ""
+                        if (type.startsWith("video/") && "mpegurl" !in type) return "#EXTM3U\n#EXTINF:-1,LIVE\n$link\n"
                         val text = c.inputStream.bufferedReader().use { it.readText() }
-                        if (text.contains("#EXTINF")) return text
+                        // A master HLS list has no #EXTINF line, only #EXT-X-STREAM-INF.
+                        if (text.contains("#EXTINF") || text.contains("#EXT-X-STREAM-INF")) return text
                         why = if (text.isBlank()) "empty" else "not a list"
                         break
                     } finally {
