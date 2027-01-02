@@ -45,7 +45,7 @@ class VodCat(val id: String, val name: String, val short: String)
 
 object VodData {
     // The categories, in their order, as the server sends them with the films (vodcats.js); these until it has.
-    @Volatile private var serverCats = listOf(VodCat("kurdi", "فیلمی کوردی", "فیلمی کوردی"), VodCat("dub", "فیلمی دۆبلاژی کوردی", "فیلمی دۆبلاژ"),
+    @Volatile private var serverCats = listOf(VodCat("kurdi", "فیلمی ژێرنووس", "ژێرنووس"), VodCat("dub", "فیلمی دۆبلاژی کوردی", "فیلمی دۆبلاژ"),
         VodCat("series", "زنجیرە", "زنجیرە"), VodCat("kids", "منداڵان", "منداڵان"), VodCat("doc", "دۆکیۆمێنتاری", "دۆکیۆمێنتاری"))
     val cats: List<VodCat> get() = serverCats +
         (if (OwnVod.items.any { it.cat == "ownfilm" }) listOf(VodCat("ownfilm", "فیلمەکانی من", "فیلمی من")) else emptyList()) +
@@ -72,7 +72,7 @@ object VodData {
         val cs = root.optJSONArray("cats") ?: JSONArray()
         val got = (0 until cs.length()).mapNotNull { cs.optJSONObject(it) }.filter { it.optString("id").isNotEmpty() && it.optString("n").isNotEmpty() }
             .map { VodCat(it.optString("id"), it.optString("n"), it.optString("s").ifEmpty { it.optString("n") }) }
-        if (got.isNotEmpty()) serverCats = got
+        if (got.isNotEmpty()) serverCats = got.map { if (it.id == "kurdi") VodCat("kurdi", "فیلمی ژێرنووس", "ژێرنووس") else it }
         val out = ArrayList<VodItem>()
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue

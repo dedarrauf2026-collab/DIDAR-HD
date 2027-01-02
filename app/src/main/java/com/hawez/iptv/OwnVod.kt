@@ -35,7 +35,9 @@ object OwnVod {
     }
 
     private fun catOf(group: String) = when {
+        "منداڵ" in group -> "kids"
         "دۆبلاژ" in group -> "dub"
+        "ژێرنووس" in group -> "kurdi"
         "کورد" in group -> "kurdi"
         else -> "ownfilm"
     }
@@ -78,7 +80,8 @@ object OwnVod {
             if (isFilm(s)) {
                 val name = info.substringAfterLast("\",", info.substringAfter(',')).trim()
                 val logo = info.substringAfter("tvg-logo=\"", "").substringBefore('"')
-                found.add(Found(name, logo, s, cat))
+                val g = catOf(info.substringAfter("group-title=\"", "").substringBefore('"'))
+                found.add(Found(name, logo, s, if (g == "kids" || g == "dub" || g == "kurdi") g else cat))
             }
             info = ""
         }
