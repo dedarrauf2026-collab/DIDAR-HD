@@ -111,7 +111,7 @@ class MainActivity : PlayerScreen() {
 
         fullscreen = !phone.start() && hasSource()
         panel.visibility = if (fullscreen) View.GONE else View.VISIBLE
-        if (savedInstanceState == null && fullscreen) Intro.centre(findViewById(R.id.watermark))
+        if (savedInstanceState == null && fullscreen) Intro.centre(findViewById<android.widget.ImageView>(R.id.watermark))
 
         if (hasSource()) { load(true); DeviceForm.ask(this) } else Setup.after(this) { DeviceForm.ask(this); join() }
         Still.start(this)

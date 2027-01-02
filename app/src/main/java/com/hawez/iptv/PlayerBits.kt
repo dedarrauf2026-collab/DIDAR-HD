@@ -77,25 +77,30 @@ class LinkTurn(private val links: List<String>) {
     }
 }
 
-// As the app opens, the DIDAR mark waits in the middle of the black screen, and slides to its corner
-// when the first channel is opened.
+// As the app opens, the DIDAR mark waits big in the middle of the black screen, and slides to its corner
+// when the first channel is opened. The big one is drawn at its own size, not stretched, so it stays sharp.
 object Intro {
-    private var mark: View? = null
+    private var mark: ImageView? = null
+    private var big: ImageView? = null
     private var waiting = false
 
-    fun centre(v: View) {
+    fun centre(v: ImageView) {
         waiting = true
         v.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                val p = v.parent as? View
+                val p = v.parent as? android.widget.FrameLayout
                 if (waiting && (p == null || v.width == 0)) return true
                 v.viewTreeObserver.removeOnPreDrawListener(this)
-                if (!waiting || p == null) return true
-                v.translationX = p.width / 2f - (v.left + v.width / 2f)
-                v.translationY = p.height / 2f - (v.top + v.height / 2f)
-                v.scaleX = 3f
-                v.scaleY = 3f
+                val d = v.drawable?.constantState?.newDrawable()?.mutate()
+                if (!waiting || p == null || d == null) return true
+                val copy = ImageView(v.context)
+                copy.setImageDrawable(d)
+                copy.scaleType = ImageView.ScaleType.FIT_CENTER
+                p.addView(copy, android.widget.FrameLayout.LayoutParams(v.width * 4, v.height * 4, android.view.Gravity.CENTER))
+                // The small one is not seen while the big one is on the screen.
+                v.imageAlpha = 0
                 mark = v
+                big = copy
                 // No channel after this long: it goes to its corner all the same.
                 v.postDelayed({ corner() }, 15_000L)
                 return true
@@ -105,7 +110,19 @@ object Intro {
 
     fun corner() {
         waiting = false
-        mark?.animate()?.translationX(0f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)?.setDuration(900)?.start()
+        val m = mark ?: return
+        val b = big ?: return
         mark = null
+        big = null
+        fun done() {
+            (b.parent as? ViewGroup)?.removeView(b)
+            m.imageAlpha = 255
+        }
+        if (b.width == 0) { done(); return }
+        b.animate()
+            .translationX(m.left + m.width / 2f - (b.left + b.width / 2f))
+            .translationY(m.top + m.height / 2f - (b.top + b.height / 2f))
+            .scaleX(m.width.toFloat() / b.width).scaleY(m.height.toFloat() / b.height)
+            .setDuration(900).withEndAction { done() }.start()
     }
 }
