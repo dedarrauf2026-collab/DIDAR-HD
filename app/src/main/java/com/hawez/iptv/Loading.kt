@@ -58,7 +58,7 @@ internal fun MainActivity.load(first: Boolean = false) {
             if (code.isNotEmpty()) p.edit().putString("expires", Access.expires).apply()
             val parsed = if (first && Quick.same(text)) null else {
                 cacheFile.writeText(text)
-                M3u.parse(text, getString(R.string.other_group))
+                M3u.parse(text, getString(R.string.other_group)).let { if (code.isEmpty()) Groups.kurdFirst(it) else it }
             }
             runOnUiThread {
                 if (parsed != null) setData(parsed)

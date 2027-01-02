@@ -18,11 +18,12 @@ object Quick {
         kept = null
         val f = File(a.filesDir, "playlist.m3u")
         val other = a.getString(R.string.other_group)
+        val mine = !a.getSharedPreferences("kurdtv", 0).getString("url", "").isNullOrEmpty()
         Thread {
             try {
                 if (!f.exists()) return@Thread
                 val t = f.readText()
-                val l = M3u.parse(t, other)
+                val l = M3u.parse(t, other).let { if (mine) Groups.kurdFirst(it) else it }
                 main.post {
                     // Not over a list that came meanwhile.
                     if (!a.isDestroyed && a.original.isEmpty()) { a.setData(l); if (l.isNotEmpty()) kept = t }

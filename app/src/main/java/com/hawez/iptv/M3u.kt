@@ -55,6 +55,27 @@ object Groups {
     )
 
     fun ku(name: String): String = KU[name.trim().lowercase()] ?: name
+
+    // A viewer's own list: the Kurdish groups first (general, documentary, religion, sport, children), then
+    // Kurdish films and series, then the rest as they came.
+    fun kurdFirst(list: List<Channel>): List<Channel> {
+        val ranks = HashMap<String, Int>()
+        val marks = Regex("[\\u064B-\\u065F\\u0640]")
+        fun rank(group: String): Int = ranks.getOrPut(group) {
+            val g = group.replace(marks, "").lowercase()
+            fun has(vararg words: String) = words.any { it in g }
+            when {
+                !has("kurd", "کورد", "كورد", "كرد") -> 9
+                has("movie", "series", "film", "drama", "فیلم", "افلام", "مسلسل", "زنجیرە", "دراما") -> 5
+                has("docu", "دۆک", "وثائق") -> 1
+                has("islam", "relig", "ئاین", "ئیسلام", "دين") -> 2
+                has("sport", "وەرزش", "رياض") -> 3
+                has("kid", "منداڵ", "اطفال", "أطفال") -> 4
+                else -> 0
+            }
+        }
+        return list.sortedBy { rank(it.group) }
+    }
 }
 
 object M3u {
