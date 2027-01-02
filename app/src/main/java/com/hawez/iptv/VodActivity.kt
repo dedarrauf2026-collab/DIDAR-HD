@@ -49,6 +49,10 @@ class VodActivity : AppCompatActivity() {
     private lateinit var note: TextView
     private var onIt: VodItem? = null
     private var box: EditText? = null
+    // A section is shown a page at a time, so the TV never holds more than PER posters of it.
+    private val PER = 48
+    private var page = 0
+    private var pageOf = ""
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
     private fun text(s: String, sp: Float, c: Int = Color.WHITE, bold: Boolean = false): TextView {
@@ -115,7 +119,8 @@ class VodActivity : AppCompatActivity() {
         var first: View? = null
         fun add(name: String, l: List<Pair<VodItem, Int>>) {
             if (l.isEmpty()) return
-            val v = row(name, l)
+            // The home shows the start of each row only; the rest is in its section.
+            val v = row(name, if (p == VodRail.HOME) l.take(12) else l)
             if (first == null) first = v
         }
         if (p == VodRail.FIND) {
@@ -141,11 +146,34 @@ class VodActivity : AppCompatActivity() {
             val l = all.filter { it.cat == p }
             title.text = VodData.catName(p)
             sub.text = kurdishDigits(l.size.toString()) + " دانە"
-            l.chunked(6).forEachIndexed { i, g -> add(if (i == 0) "هەمووی" else "", g.map { it to 0 }) }
+            if (pageOf != p) { pageOf = p; page = 0 }
+            val last = (l.size - 1).coerceAtLeast(0) / PER
+            page = page.coerceIn(0, last)
+            l.drop(page * PER).take(PER).chunked(6).forEachIndexed { i, g -> add(if (i == 0) "هەمووی" else "", g.map { it to 0 }) }
+            if (last > 0) pages(p, last)
             if (l.isEmpty()) { note.text = "لەم بەشەدا هێشتا هیچ نییە"; note.visibility = View.VISIBLE }
         }
         Fonts.fit(title); Fonts.fit(sub); Fonts.fit(note)
         if (!keep) { scroll.scrollTo(0, 0); val f = first ?: rail.tab(p); f?.post { f.requestFocus() } }
+    }
+
+    // The page before and the page after, under the posters.
+    private fun pages(p: String, last: Int) {
+        val bar = LinearLayout(this)
+        bar.gravity = Gravity.CENTER
+        fun button(label: String, to: Int) {
+            val b = text(label, 16f, bold = true)
+            b.isFocusable = true
+            b.setPadding(dp(22f), dp(10f), dp(22f), dp(10f))
+            b.background = round(0x33FFFFFF, 12f)
+            b.setOnFocusChangeListener { v, has -> v.background = round(if (has) Y else 0x33FFFFFF, 12f); b.setTextColor(if (has) INK else Color.WHITE) }
+            b.setOnClickListener { page = to; show(p) }
+            bar.addView(b, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(8f); it.marginEnd = dp(8f) })
+        }
+        if (page > 0) button("پێشتر", page - 1)
+        bar.addView(text(kurdishDigits((page + 1).toString()) + " / " + kurdishDigits((last + 1).toString()), 16f))
+        if (page < last) button("دواتر", page + 1)
+        body.addView(bar, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(18f) })
     }
 
     // «گەڕان»: the films that answer, in rows of six under the box.
@@ -156,7 +184,7 @@ class VodActivity : AppCompatActivity() {
         note.text = "هیچ شتێک نەدۆزرایەوە"
         note.visibility = if (asked && l.isEmpty()) View.VISIBLE else View.GONE
         Fonts.fit(note)
-        l.chunked(6).forEachIndexed { i, g -> row(if (i == 0) kurdishDigits(l.size.toString()) + " ئەنجام" else "", g.map { it to 0 }) }
+        l.take(PER).chunked(6).forEachIndexed { i, g -> row(if (i == 0) kurdishDigits(l.size.toString()) + " ئەنجام" else "", g.map { it to 0 }) }
         // N4: nothing found, so it may be asked for; the panel shows what was asked, and by how many.
         val q = heard.firstOrNull { it.isNotBlank() }?.trim() ?: return
         if (l.isNotEmpty()) return
@@ -232,7 +260,7 @@ class VodActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 21) c.clipToOutline = true
         val img = ImageView(this)
         img.scaleType = ImageView.ScaleType.CENTER_CROP
-        if (it.poster.isNotEmpty()) img.load(it.poster) { crossfade(true) }
+        if (it.poster.isNotEmpty()) img.load(it.poster) { crossfade(true); allowRgb565(true) }
         c.addView(img, FrameLayout.LayoutParams(-1, -1))
         val shade = View(this)
         shade.background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x00000000))
