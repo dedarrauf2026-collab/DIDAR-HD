@@ -237,7 +237,58 @@ object Access {
                 why = e.javaClass.simpleName
             }
         }
+        // Many Xtream servers refuse the whole list as one file (403) but answer their API, as other players ask it.
+        if (link.contains("/get.php?", true)) {
+            for (caller in callers) {
+                try { return named(fromApi(link, caller)) } catch (e: Exception) { why = "$why, api ${e.message ?: e.javaClass.simpleName}" }
+            }
+        }
         throw IOException("list: $why")
+    }
+
+    // The channels and films asked for one kind at a time (player_api.php), written as a list.
+    private fun fromApi(link: String, caller: String): String {
+        val q = Uri.parse(link)
+        val user = q.getQueryParameter("username") ?: throw IOException("no name")
+        val pass = q.getQueryParameter("password") ?: throw IOException("no password")
+        val base = link.substring(0, link.indexOf("/get.php?", ignoreCase = true))
+        val api = "$base/player_api.php?username=${Uri.encode(user)}&password=${Uri.encode(pass)}&action="
+        fun ask(action: String): org.json.JSONArray {
+            val c = URL(api + action).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 60000
+            c.setRequestProperty("User-Agent", caller)
+            try {
+                if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+                return org.json.JSONArray(c.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                c.disconnect()
+            }
+        }
+        fun clean(t: String) = t.replace('\n', ' ').replace('\r', ' ').replace('"', '\'').trim()
+        val out = StringBuilder("#EXTM3U\n")
+        fun add(kind: String, path: String, usual: String) {
+            val names = HashMap<String, String>()
+            val groups = ask("get_${kind}_categories")
+            for (i in 0 until groups.length()) groups.getJSONObject(i).let { names[it.optString("category_id")] = it.optString("category_name") }
+            val all = ask("get_${kind}_streams")
+            for (i in 0 until all.length()) {
+                val o = all.getJSONObject(i)
+                val id = o.optString("stream_id")
+                if (id.isEmpty()) continue
+                val end = if (kind == "live") usual else o.optString("container_extension").ifEmpty { usual }
+                out.append("#EXTINF:-1 tvg-id=\"").append(clean(o.optString("epg_channel_id").takeIf { it != "null" } ?: ""))
+                    .append("\" tvg-logo=\"").append(clean(o.optString("stream_icon")))
+                    .append("\" group-title=\"").append(clean(names[o.optString("category_id")] ?: ""))
+                    .append("\",").append(clean(o.optString("name"))).append('\n')
+                    .append("$base/$path/${Uri.encode(user)}/${Uri.encode(pass)}/$id.$end\n")
+            }
+        }
+        add("live", "live", if (q.getQueryParameter("output") == "m3u8") "m3u8" else "ts")
+        // Films are extra: without them the channels are still shown.
+        try { add("vod", "movie", "mp4") } catch (_: Exception) {}
+        if (!out.contains("#EXTINF")) throw IOException("empty")
+        return out.toString()
     }
 
     // The first letters of this device's key. The admin page shows the same letters for a code in use.
