@@ -176,7 +176,7 @@ fun Sources.page(a: Activity, done: () -> Unit) {
         for (o in all) {
             val end = o.optString("expires")
             card(id(o), o.optString("name"),
-                listOfNotNull("جۆر: " + kind(o), from(o).ifEmpty { null }?.let { "سەرچاوە: $it" }, "زیادکراوە: " + o.optString("added"), "بەسەرچوون: " + end.ifEmpty { "نەزانراو" }),
+                listOfNotNull("جۆر: " + kind(o), from(o).ifEmpty { null }?.let { "سەرچاوە: $it" }, "بەسەرچوون: " + end.ifEmpty { "نەزانراو" }),
                 end, inUse(a, o), { open(a, o) }, o)
         }
         if (focused != null) (list.findViewWithTag<View>(focused) ?: manual).requestFocus()

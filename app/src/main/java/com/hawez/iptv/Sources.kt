@@ -601,7 +601,7 @@ function el(t,txt,p){var e=document.createElement(t);if(txt)e.textContent=txt;p.
 async function load(){var box=document.getElementById('pl');try{var list=JSON.parse(await send('LIST'))}catch(e){box.textContent='نەگەیشتە تیڤی';return}
 box.textContent='';if(!list.length)el('p','هیچ پلەیلیستێک زیاد نەکراوە',box);
 list.forEach(function(o){var c=el('div','',box);c.style.cssText='margin-top:16px;border-top:1px solid #fff5;padding-top:8px';
-el('b',o.name,c);el('p','جۆر: '+o.kind,c);if(o.from)el('p','سەرچاوە: '+o.from,c);el('p','زیادکراوە: '+o.added,c);el('p',o.expires?'بەسەرچوون: '+o.expires+' · '+(o.left<0?'بەسەرچووە':o.left+' ڕۆژ ماوە'):'بەسەرچوون: نەزانراو',c);
+el('b',o.name,c);el('p','جۆر: '+o.kind,c);if(o.from)el('p','سەرچاوە: '+o.from,c);el('p',o.expires?'بەسەرچوون: '+o.expires+' · '+(o.left<0?'بەسەرچووە':o.left+' ڕۆژ ماوە'):'بەسەرچوون: نەزانراو',c);
 var ed=el('button','دەستکاری',c),del=el('button','سڕینەوە',c),f=el('div','',c);
 function field(v,h){var i=el('input','',f);i.value=v||'';i.placeholder=h;i.autocapitalize='off';i.spellcheck=false;return i}
 ed.onclick=function(){if(f.firstChild){f.textContent='';return}
