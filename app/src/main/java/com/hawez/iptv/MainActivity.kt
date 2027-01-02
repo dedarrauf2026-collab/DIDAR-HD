@@ -316,7 +316,7 @@ class MainActivity : PlayerScreen() {
         window.decorView.postDelayed({ Epg.load(M3u.epgUrl, live) }, 5000)
     }
 
-    fun choosePacks() = Packs.ask(this) {
+    fun choosePacks(films: Boolean? = null) = Packs.ask(this, films) {
         if (editMode) exitEdit()
         setData(Packs.all)
     }

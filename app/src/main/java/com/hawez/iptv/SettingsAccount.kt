@@ -67,8 +67,9 @@ internal fun SettingsScreen.account() {
     right.addView(dev, lp())
     right.addView(button("نوێکردنەوەی لیستی کەناڵەکان", 'y') { dialog.dismiss(); onRefresh() }, lp(top = 8f))
     right.addView(button("گۆڕینی کۆدی چالاککردن") { dialog.dismiss(); onCode() }, lp(top = 8f))
-    right.addView(button("زیادکردنی سەرچاوە") { dialog.dismiss(); Sources.page(a, onRefresh) }, lp(top = 8f))
     right.addView(button("Playlist", 'y') { dialog.dismiss(); Sources.page(a, onRefresh) }, lp(top = 8f))
+    right.addView(button("📺 Hide Live") { dialog.dismiss(); (a as? MainActivity)?.choosePacks(false) }, lp(top = 8f))
+    right.addView(button("🎬 Hide VOD") { dialog.dismiss(); (a as? MainActivity)?.choosePacks(true) }, lp(top = 8f))
     right.addView(button("گەڕاندنەوەی ڕیزبەندی کەناڵەکان") { dialog.dismiss(); onResetOrder() }, lp(top = 8f))
     add(pair(left, right), 12f)
 }

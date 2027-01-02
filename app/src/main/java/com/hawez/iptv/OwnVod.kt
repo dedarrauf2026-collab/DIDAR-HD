@@ -35,7 +35,7 @@ object OwnVod {
     }
 
     private fun catOf(group: String) = when {
-        "منداڵ" in group -> "kids"
+        "منداڵ" in group || group.contains("animation", true) || "ئەنیمەیشن" in group -> "kids"
         "دۆبلاژ" in group -> "dub"
         "ژێرنووس" in group -> "kurdi"
         "کورد" in group -> "kurdi"
@@ -46,6 +46,17 @@ object OwnVod {
         if (builtIn.isEmpty()) try {
             builtIn = c.assets.open("films.m3u").bufferedReader().use { parse(it.lineSequence(), "kurdi") }
         } catch (_: Exception) {}
+        // VOD opened before the channel list was read: the films of the kept list are taken from it.
+        if (listed.isEmpty()) {
+            val kept = File(c.filesDir, "playlist.m3u")
+            val no = Packs.off(c)
+            Thread {
+                try {
+                    val l = kept.bufferedReader().use { parse(it.lineSequence(), off = no) }
+                    if (listed.isEmpty() && l.isNotEmpty()) { listed = l; main.post { done() } }
+                } catch (_: Exception) {}
+            }.start()
+        }
         val url = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE).getString("url", "") ?: ""
         if (url != "file:own" && url != "mac:portal" && !url.startsWith("http")) { own = emptyList(); from = ""; return }
         val p = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)

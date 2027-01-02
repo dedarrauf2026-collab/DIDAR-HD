@@ -42,35 +42,40 @@ object Packs {
     fun needed(c: Context, l: List<Channel>) =
         l.size > BIG && l.any { it.group != l[0].group } && prefs(c).getInt("packs_for", 0) != stamp(l)
 
-    fun ask(a: Activity, done: () -> Unit) {
+    // "films": null asks about every category; false only the live ones (Hide Live), true only VOD (Hide VOD).
+    fun ask(a: Activity, films: Boolean? = null, done: () -> Unit) {
         val list = all
         if (open || list.isEmpty() || a.isFinishing || a.isDestroyed) return
         val count = list.groupingBy { it.group }.eachCount()
-        val groups = count.keys.toList()
+        val groups = (if (films == null) list else list.filter { OwnVod.isFilm(it.url) == films }).map { it.group }.distinct()
+        if (groups.isEmpty()) return
         val off = off(a)
         val asked = prefs(a).contains("packs_off")
         // The first time, the Kurdish ones are already ticked.
         val on = BooleanArray(groups.size) { i ->
             val g = groups[i]
-            if (asked) g !in off else g.contains("kurd", true) || g.contains("کورد")
+            if (asked || films != null) g !in off else g.contains("kurd", true) || g.contains("کورد")
         }
         // 🎬 marks the categories of films and series.
-        val films = list.filter { OwnVod.isFilm(it.url) }.map { it.group }.toSet()
-        val names = Array(groups.size) { (if (groups[it] in films) "🎬 " else "📺 ") + "${groups[it]}  (${count[groups[it]]})" }
+        val movies = list.filter { OwnVod.isFilm(it.url) }.map { it.group }.toSet()
+        val names = Array(groups.size) { (if (groups[it] in movies) "🎬 " else "📺 ") + "${groups[it]}  (${count[groups[it]]})" }
         fun save(unticked: Set<String>) {
-            prefs(a).edit().putInt("packs_for", stamp(list)).putStringSet("packs_off", HashSet(unticked)).apply()
+            prefs(a).edit().putInt("packs_for", stamp(list))// The categories this window did not show stay as they were.
+                .putStringSet("packs_off", HashSet(off - groups.toSet() + unticked)).apply()
             done()
         }
         open = true
-        show(a, names, on) { all ->
+        val title = when (films) { null -> "📂 کام بەشەکانت دەوێت؟"; false -> "📺 Hide Live · ✓ لاببە بۆ شاردنەوە"; else -> "🎬 Hide VOD · ✓ لاببە بۆ شاردنەوە" }
+        show(a, title, names, on) { all ->
             // Nothing ticked at all: everything is shown.
-            save(if (all || on.none { it }) emptySet() else groups.filterIndexed { i, _ -> !on[i] }.toSet())
+            // Every channel category unticked would leave nothing to watch: all are shown. VOD may be hidden whole.
+            save(if (all || (films != true && on.none { it })) emptySet() else groups.filterIndexed { i, _ -> !on[i] }.toSet())
         }
     }
 
     // A wide window in the colours of the app, as the receiver menu (ReceiverMenu.kt): a navy window, a blue
     // title bar with a yellow line under it, and the row under the remote in yellow.
-    private fun show(a: Activity, names: Array<String>, on: BooleanArray, done: (Boolean) -> Unit) {
+    private fun show(a: Activity, title: String, names: Array<String>, on: BooleanArray, done: (Boolean) -> Unit) {
         val dm = a.resources.displayMetrics
         val dp = dm.density
         fun px(v: Float) = (v * dp).toInt()
@@ -107,7 +112,7 @@ object Packs {
             it.cornerRadius = 16 * dp; it.setStroke(px(1f), 0x5978AAFF)
         }
         win.clipToOutline = true
-        val bar = text("📂 کام بەشەکانت دەوێت؟", 18f)
+        val bar = text(title, 18f)
         bar.setPadding(px(18f), 0, px(18f), 0)
         bar.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#2A5BD7"), Color.parseColor("#173A9A")))
         win.addView(bar, LinearLayout.LayoutParams(-1, px(46f)))
