@@ -177,9 +177,18 @@ object Access {
     // The list from the provider itself. Some refuse one kind of caller and take another, so a few are tried;
     // a move from http to https (or back) is followed by hand. What went wrong is said without the address,
     // which holds the name and password.
-    fun fromProvider(link: String): String {
+    // A User-Agent may be written after the link (link|User-Agent=name): the list is asked for with it,
+    // and each channel of the list is played with it too.
+    fun fromProvider(source: String): String {
+        val mark = source.indexOf("|User-Agent=", ignoreCase = true)
+        val link = if (mark < 0) source else source.substring(0, mark)
+        val agent = if (mark < 0) "" else Uri.decode(source.substring(mark + "|User-Agent=".length)).trim()
+        fun named(list: String) = if (agent.isEmpty()) list else list.lineSequence().joinToString("\n") {
+            if (it.startsWith("#EXTINF")) "$it\n#EXTVLCOPT:http-user-agent=$agent" else it
+        }
         var why = ""
-        val callers = listOf(
+        val callers = listOfNotNull(
+            agent.ifEmpty { null },
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
             "IPTVSmartersPro",
             "VLC/3.0.20 LibVLC/3.0.20"
@@ -208,16 +217,16 @@ object Access {
                             // Some servers send the list with an unusual status: it is taken if it is really there.
                             if (status >= 400) {
                                 val body = c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                                if (body.contains("#EXTINF")) return body
+                                if (body.contains("#EXTINF")) return named(body)
                             }
                             break
                         }
                         // A video with no ending on its link is one channel: reading it as text would never end.
                         val type = c.contentType?.lowercase(Locale.US) ?: ""
-                        if (type.startsWith("video/") && "mpegurl" !in type) return "#EXTM3U\n#EXTINF:-1,LIVE\n$link\n"
+                        if (type.startsWith("video/") && "mpegurl" !in type) return named("#EXTM3U\n#EXTINF:-1,LIVE\n$link\n")
                         val text = c.inputStream.bufferedReader().use { it.readText() }
                         // A master HLS list has no #EXTINF line, only #EXT-X-STREAM-INF.
-                        if (text.contains("#EXTINF") || text.contains("#EXT-X-STREAM-INF")) return text
+                        if (text.contains("#EXTINF") || text.contains("#EXT-X-STREAM-INF")) return named(text)
                         why = if (text.isBlank()) "empty" else "not a list"
                         break
                     } finally {

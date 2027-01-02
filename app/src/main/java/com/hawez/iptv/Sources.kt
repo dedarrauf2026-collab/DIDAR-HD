@@ -42,6 +42,9 @@ object Sources {
     // A link or an account is taken in whatever way it was written. The kind asked for (ts, m3u8, mpegts,
     // m3u or m3u_plus) is kept as written; ts is asked for only when no kind is named.
     private fun tidy(text: String): String {
+        // The User-Agent written after the link is set aside while the link is put right.
+        val mark = text.indexOf("|User-Agent=", ignoreCase = true)
+        if (mark >= 0) return tidy(text.substring(0, mark)) + text.substring(mark).trim()
         val parts = text.trim().split(Regex("\\s+"))
         if (parts.size == 3)
             return "${parts[0].trimEnd('/')}/get.php?username=${Uri.encode(parts[1])}&password=${Uri.encode(parts[2])}&type=m3u_plus&output=ts"
@@ -101,7 +104,7 @@ object Sources {
         if (!url.contains("/get.php?", true)) return
         Thread {
             try {
-                val link = URL(url.replace("/get.php?", "/player_api.php?", true)).openConnection() as HttpURLConnection
+                val link = URL(url.substringBefore("|").replace("/get.php?", "/player_api.php?", true)).openConnection() as HttpURLConnection
                 link.connectTimeout = 15000
                 link.readTimeout = 20000
                 val end = JSONObject(link.inputStream.bufferedReader().use { it.readText() })
