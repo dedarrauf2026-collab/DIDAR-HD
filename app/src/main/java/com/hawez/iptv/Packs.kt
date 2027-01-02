@@ -66,7 +66,8 @@ object Packs {
         }
         open = true
         val title = when (films) { null -> "📂 کام بەشەکانت دەوێت؟"; false -> "📺 Hide Live · ✓ لاببە بۆ شاردنەوە"; else -> "🎬 Hide VOD · ✓ لاببە بۆ شاردنەوە" }
-        show(a, title, names, on) { all ->
+        val isVod = BooleanArray(groups.size) { groups[it] in movies }
+        show(a, title, names, on, isVod) { all ->
             // Nothing ticked at all: everything is shown.
             // Every channel category unticked would leave nothing to watch: all are shown. VOD may be hidden whole.
             save(if (all || (films != true && on.none { it })) emptySet() else groups.filterIndexed { i, _ -> !on[i] }.toSet())
@@ -75,7 +76,7 @@ object Packs {
 
     // A wide window in the colours of the app, as the receiver menu (ReceiverMenu.kt): a navy window, a blue
     // title bar with a yellow line under it, and the row under the remote in yellow.
-    private fun show(a: Activity, title: String, names: Array<String>, on: BooleanArray, done: (Boolean) -> Unit) {
+    private fun show(a: Activity, title: String, names: Array<String>, on: BooleanArray, isVod: BooleanArray, done: (Boolean) -> Unit) {
         val dm = a.resources.displayMetrics
         val dp = dm.density
         fun px(v: Float) = (v * dp).toInt()
@@ -118,36 +119,49 @@ object Packs {
         win.addView(bar, LinearLayout.LayoutParams(-1, px(46f)))
         win.addView(View(a).also { it.setBackgroundColor(yellow) }, LinearLayout.LayoutParams(-1, px(2f)))
 
-        // Two columns on a TV, one on a phone.
-        val cols = if (dm.widthPixels / dp >= 600) 2 else 1
+        // Live on the left, VOD on the right, each numbered from 1. On a phone VOD goes under Live.
+        val wide = dm.widthPixels / dp >= 600
         val list = LinearLayout(a)
-        list.orientation = LinearLayout.VERTICAL
-        list.setPadding(px(14f), px(8f), px(14f), px(8f))
+        list.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        list.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        list.setPadding(px(14f), px(4f), px(14f), px(8f))
+        val heads = LinearLayout(a)
+        heads.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        heads.setPadding(px(14f), px(6f), px(14f), 0)
         var first: View? = null
-        for (k in names.indices step cols) {
-            val line = LinearLayout(a)
-            for (c in 0 until cols) {
-                val i = k + c
+        fun head(s: String) = text(s, 17f, yellow).also { it.gravity = Gravity.CENTER }
+        for (vod in listOf(false, true)) {
+            val ids = names.indices.filter { isVod[it] == vod }
+            if (ids.isEmpty()) continue
+            val col = LinearLayout(a)
+            col.orientation = LinearLayout.VERTICAL
+            val label = if (vod) "🎬 Hide Vod" else "📺 Hide Live"
+            val gap = if (wide && list.childCount > 0) px(10f) else 0
+            if (wide) heads.addView(head(label), LinearLayout.LayoutParams(0, px(30f), 1f).also { it.marginStart = gap })
+            else col.addView(head(label), LinearLayout.LayoutParams(-1, px(34f)))
+            ids.forEachIndexed { n, i ->
                 val row = LinearLayout(a)
-                val lp = LinearLayout.LayoutParams(0, px(40f), 1f).also { if (c > 0) it.marginStart = px(10f) }
-                if (i >= names.size) { line.addView(row, lp); continue }
                 row.gravity = Gravity.CENTER_VERTICAL
                 row.setPadding(px(12f), 0, px(12f), 0)
+                val num = text("${n + 1}.", 15f)
                 val mark = text(if (on[i]) "✅" else "⬜", 16f)
                 val name = text(names[i], 15f)
                 name.maxLines = 1
                 name.ellipsize = TextUtils.TruncateAt.END
-                row.addView(mark)
-                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = px(10f) })
-                pick(row, listOf(name)) { on[i] = !on[i]; mark.text = if (on[i]) "✅" else "⬜" }
+                name.textDirection = View.TEXT_DIRECTION_LTR
+                row.addView(num, LinearLayout.LayoutParams(px(32f), -2))
+                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(mark, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = px(10f) })
+                pick(row, listOf(num, name)) { on[i] = !on[i]; mark.text = if (on[i]) "✅" else "⬜" }
                 if (first == null) first = row
-                line.addView(row, lp)
+                col.addView(row, LinearLayout.LayoutParams(-1, px(40f)).also { it.topMargin = px(5f) })
             }
-            list.addView(line, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = px(5f) })
+            list.addView(col, LinearLayout.LayoutParams(if (wide) 0 else -1, -2, if (wide) 1f else 0f).also { it.marginStart = gap })
         }
+        if (wide) win.addView(heads, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(a)
         scroll.addView(list)
-        win.addView(scroll, LinearLayout.LayoutParams(-1, (dm.heightPixels * .62f).toInt()))
+        win.addView(scroll, LinearLayout.LayoutParams(-1, (dm.heightPixels * .58f).toInt()))
 
         val foot = LinearLayout(a)
         foot.setPadding(px(14f), px(8f), px(14f), px(10f))
