@@ -127,7 +127,7 @@ class VodActivity : AppCompatActivity() {
             first = b
             results(listOf(VodSearch.last))
         } else if (p == VodRail.HOME) {
-            title.text = "DIDAR VOD"
+            title.text = brand()
             sub.text = kurdishDigits(all.count { !it.series }.toString()) + " فیلم · " + kurdishDigits(all.count { it.series }.toString()) + " زنجیرە"
             add("بەردەوامبوون لە سەیرکردن", VodData.going(this))
             add("Premium · پێشوەختە", all.filter { it.soon }.map { it to 0 })
@@ -335,5 +335,18 @@ class VodActivity : AppCompatActivity() {
         }
         if ((keyCode == KeyEvent.KEYCODE_PROG_BLUE || keyCode == KeyEvent.KEYCODE_4) && currentFocus is FrameLayout) { onIt?.let { t -> VodCast.show(this, t) { x -> open(x, 0) } }; return true }
         return super.onKeyDown(keyCode, event)
+    }
+
+    // «DIDAR VOD»: DIDAR in white, VO in yellow, and the app's D logo in place of the last D.
+    private fun brand(): CharSequence {
+        val s = android.text.SpannableString("DIDAR VOD")
+        s.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.WHITE), 0, 5, 0)
+        s.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.parseColor("#FFD400")), 6, 8, 0)
+        val logo = getDrawable(R.drawable.logo_h) ?: return s
+        val high = (title.textSize * 1.1f).toInt()
+        val wide = if (logo.intrinsicHeight > 0) high * logo.intrinsicWidth / logo.intrinsicHeight else high
+        logo.setBounds(0, 0, wide, high)
+        s.setSpan(android.text.style.ImageSpan(logo, android.text.style.ImageSpan.ALIGN_BASELINE), 8, 9, 0)
+        return s
     }
 }
