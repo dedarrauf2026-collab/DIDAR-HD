@@ -42,7 +42,7 @@ class VodRail(private val a: Activity, private val pick: (String) -> Unit) {
         fill()
     }
 
-    private fun parts() = listOf(HOME to "سەرەکی", FIND to "گەڕان", LIVE to "کەناڵی ٩٠٠", WEEK to "خشتە") + VodData.catsOf(a).map { it.id to it.short }
+    private fun parts() = listOf(HOME to "سەرەکی", FIND to "گەڕان") + VodData.catsOf(a).map { it.id to it.short }
 
     private fun fill() {
         val had = tabs.firstOrNull { it.second.hasFocus() }?.first
@@ -63,7 +63,7 @@ class VodRail(private val a: Activity, private val pick: (String) -> Unit) {
             box.addView(t, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(4f) })
             tabs.add(k to t)
             // A thin line between the parts and the categories.
-            if (k == WEEK) box.addView(View(a).also { it.setBackgroundColor(0x4078AAFF) }, LinearLayout.LayoutParams(dp(90f), dp(1f)).also { it.topMargin = dp(4f); it.bottomMargin = dp(8f) })
+            if (k == FIND) box.addView(View(a).also { it.setBackgroundColor(0x4078AAFF) }, LinearLayout.LayoutParams(dp(90f), dp(1f)).also { it.topMargin = dp(4f); it.bottomMargin = dp(8f) })
         }
         if (had != null) tab(had)?.requestFocus()
     }

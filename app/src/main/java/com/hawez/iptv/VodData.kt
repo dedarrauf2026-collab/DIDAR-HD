@@ -49,10 +49,11 @@ object VodData {
         VodCat("series", "زنجیرە", "زنجیرە"), VodCat("kids", "منداڵان", "منداڵان"), VodCat("doc", "دۆکیۆمێنتاری", "دۆکیۆمێنتاری"))
     val cats: List<VodCat> get() = serverCats +
         (if (OwnVod.items.any { it.cat == "ownfilm" }) listOf(VodCat("ownfilm", "فیلمەکانی من", "فیلمی من")) else emptyList()) +
-        (if (OwnVod.items.any { it.series }) listOf(VodCat("ownseries", "زنجیرەکانی من", "زنجیرەی من")) else emptyList())
+        (if (OwnVod.items.any { it.cat == "ownseries" }) listOf(VodCat("ownseries", "زنجیرەکانی من", "زنجیرەی من")) else emptyList()) +
+        OwnVod.items.map { it.cat }.distinct().filter { it.startsWith("g:") }.map { VodCat(it, it.drop(2), it.drop(2)) }
     fun catName(k: String) = cats.firstOrNull { it.id == k }?.name ?: ""
     // A child's profile has the children's alone (shown).
-    fun catsOf(c: Context) = if (Profiles.now(c).kids) cats.filter { it.id == "kids" } else cats
+    fun catsOf(c: Context) = if (Profiles.now(c).kids) cats.filter { OwnVod.forKids(it.id) } else cats
 
     private const val FRESH_MS = 30 * 60_000L
     @Volatile private var server: List<VodItem> = emptyList()
@@ -192,7 +193,7 @@ object VodData {
     }
 
     // What the profile in use may see (Profiles.kt): a children's profile, only «منداڵان».
-    fun shown(c: Context): List<VodItem> = if (Profiles.now(c).kids) items.filter { it.cat == "kids" } else items
+    fun shown(c: Context): List<VodItem> = if (Profiles.now(c).kids) items.filter { OwnVod.forKids(it.cat) } else items
 
     // ---- what has been watched: where each one was left, how long it is, and when (kept on the TV only, for each
     // profile its own: the main profile keeps the old place)

@@ -30,9 +30,14 @@ object OwnVod {
         // One link on its own is what the user asked to watch: it stays a channel.
         if (ch.size < 2) { listed = emptyList(); return ch }
         val (films, live) = ch.partition { isFilm(it.url) }
-        listed = build(films.map { Found(it.name, it.logo, it.url, catOf(it.group)) })
+        listed = build(films.map { Found(it.name, it.logo, it.url, groupCat(it.group, "ownfilm")) })
         return live
     }
+
+    // Each section of the user's list is its own category in VOD, under its own name.
+    private fun groupCat(group: String, other: String) = if (group.isBlank()) other else "g:$group"
+
+    fun forKids(cat: String) = cat == "kids" || (cat.startsWith("g:") && catOf(cat.drop(2)) == "kids")
 
     private fun catOf(group: String) = when {
         "منداڵ" in group || group.contains("animation", true) || "ئەنیمەیشن" in group -> "kids"
@@ -44,7 +49,7 @@ object OwnVod {
 
     fun load(c: Context, again: Boolean, done: () -> Unit) {
         if (builtIn.isEmpty()) try {
-            builtIn = c.assets.open("films.m3u").bufferedReader().use { parse(it.lineSequence(), "kurdi") }
+            builtIn = c.assets.open("films.m3u").bufferedReader().use { parse(it.lineSequence(), "kurdi", named = false) }
         } catch (_: Exception) {}
         // VOD opened before the channel list was read: the films of the kept list are taken from it.
         if (listed.isEmpty()) {
@@ -83,7 +88,7 @@ object OwnVod {
 
     private class Found(val name: String, val logo: String, val url: String, val cat: String)
 
-    private fun parse(lines: Sequence<String>, cat: String = "ownfilm", off: Set<String> = emptySet()): List<VodItem> {
+    private fun parse(lines: Sequence<String>, cat: String = "ownfilm", off: Set<String> = emptySet(), named: Boolean = true): List<VodItem> {
         val found = ArrayList<Found>()
         var info = ""
         for (raw in lines) {
@@ -93,8 +98,9 @@ object OwnVod {
             if (isFilm(s) && info.substringAfter("group-title=\"", "").substringBefore('"') !in off) {
                 val name = info.substringAfterLast("\",", info.substringAfter(',')).trim()
                 val logo = info.substringAfter("tvg-logo=\"", "").substringBefore('"')
-                val g = catOf(info.substringAfter("group-title=\"", "").substringBefore('"'))
-                found.add(Found(name, logo, s, if (g == "kids" || g == "dub" || g == "kurdi") g else cat))
+                val group = info.substringAfter("group-title=\"", "").substringBefore('"')
+                val g = catOf(group)
+                found.add(Found(name, logo, s, if (named) groupCat(group, cat) else if (g == "kids" || g == "dub" || g == "kurdi") g else cat))
             }
             info = ""
         }
@@ -103,18 +109,18 @@ object OwnVod {
 
     private fun build(found: List<Found>): List<VodItem> {
         val films = ArrayList<VodItem>()
-        val series = LinkedHashMap<String, Pair<String, ArrayList<Pair<Int, VodEp>>>>()
+        val series = LinkedHashMap<String, Pair<Found, ArrayList<Pair<Int, VodEp>>>>()
         for (f in found) {
             val m = episode.find(f.name)
             if (m != null) {
                 val title = m.groupValues[1].trim().ifEmpty { f.name }
                 val season = m.groupValues[2].toInt()
                 val n = m.groupValues[3].toInt()
-                series.getOrPut(title) { f.logo to ArrayList() }.second.add(season * 10000 + n to VodEp("ئەڵقەی $n", f.url, season))
+                series.getOrPut(title) { f to ArrayList() }.second.add(season * 10000 + n to VodEp("ئەڵقەی $n", f.url, season))
             } else films.add(VodItem("own:" + f.url.hashCode(), false, f.name, f.logo, "", f.cat, 0, false, f.url, emptyList()))
         }
         return films + series.map { (title, v) ->
-            VodItem("own:s:" + title.hashCode(), true, title, v.first, "", "ownseries", 0, false, "", v.second.sortedBy { it.first }.map { it.second })
+            VodItem("own:s:" + title.hashCode(), true, title, v.first.logo, "", if (v.first.cat.startsWith("g:")) v.first.cat else "ownseries", 0, false, "", v.second.sortedBy { it.first }.map { it.second })
         }
     }
 }
