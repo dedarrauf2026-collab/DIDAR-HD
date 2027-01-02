@@ -166,14 +166,12 @@ object Packs {
         val foot = LinearLayout(a)
         foot.setPadding(px(14f), px(8f), px(14f), px(10f))
         foot.setBackgroundColor(0x59000000)
-        for ((label, all) in listOf("💾 پاشەکەوت" to false, "هەموو بەشەکان" to true)) {
-            val b = LinearLayout(a)
-            b.gravity = Gravity.CENTER
-            val t = text(label, 16f)
-            b.addView(t)
-            pick(b, listOf(t)) { d.dismiss(); done(all) }
-            foot.addView(b, LinearLayout.LayoutParams(0, px(42f), 1f).also { if (all) it.marginStart = px(10f) })
-        }
+        val save = LinearLayout(a)
+        save.gravity = Gravity.CENTER
+        val t = text("💾 پاشەکەوت", 16f)
+        save.addView(t)
+        pick(save, listOf(t)) { d.dismiss(); done(false) }
+        foot.addView(save, LinearLayout.LayoutParams(0, px(42f), 1f))
         win.addView(foot, LinearLayout.LayoutParams(-1, -2))
 
         val outer = FrameLayout(a)
