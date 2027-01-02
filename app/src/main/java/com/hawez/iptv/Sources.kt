@@ -45,7 +45,11 @@ object Sources {
         // The User-Agent written after the link is set aside while the link is put right.
         val mark = text.indexOf("|User-Agent=", ignoreCase = true)
         if (mark >= 0) return tidy(text.substring(0, mark)) + text.substring(mark).trim()
-        val parts = text.trim().split(Regex("\\s+"))
+        // A page's words copied along with a get.php link: the link ends where Kurdish or Arabic letters begin.
+        var typed = text.trim()
+        if (typed.contains("/get.php?", true))
+            typed = typed.split(Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\uFB50-\\uFDFF\\uFE70-\\uFEFC]"), 2)[0].trim()
+        val parts = typed.split(Regex("\\s+"))
         if (parts.size == 3)
             return "${parts[0].trimEnd('/')}/get.php?username=${Uri.encode(parts[1])}&password=${Uri.encode(parts[2])}&type=m3u_plus&output=ts"
         var u = parts.joinToString("").replace("/player_api.php?", "/get.php?", true)
@@ -58,11 +62,35 @@ object Sources {
         return u
     }
 
-    private fun use(a: Activity, link: String) {
+    // How a source was added, and from where: written on its card.
+    internal fun kind(o: JSONObject): String {
+        val url = o.optString("url")
+        return when {
+            url == "mac:portal" -> "MAC Portal"
+            url == "file:own" -> "فایلی M3U"
+            o.optString("kind").isNotEmpty() -> o.optString("kind")
+            // Kept before the kind was written down: the link the Xtream form makes.
+            url.contains("/get.php?") && url.contains("type=m3u_plus&output=ts") -> "Xtream Codes"
+            else -> "M3U"
+        }
+    }
+
+    // The server only: never the name and password in the link.
+    internal fun from(o: JSONObject): String {
+        val url = o.optString("url")
+        if (url == "file:own") return ""
+        val u = Uri.parse(if (url == "mac:portal") o.optString("portal") else url.substringBefore("|"))
+        val host = u.host ?: return ""
+        return if (u.port > 0) "$host:${u.port}" else host
+    }
+
+    private fun use(a: Activity, link: String, xtream: Boolean = false) {
         val url = tidy(link)
+        // Server, name and password typed into one box are Xtream too.
+        val kind = if (xtream || link.trim().split(Regex("\\s+")).size == 3) "Xtream Codes" else "M3U"
         // The code and its end stay: the account card is not emptied by a source of one's own.
         prefs(a).edit().putString("url", url).apply()
-        remember(a, url)
+        remember(a, url, kind)
         a.runOnUiThread { reload() }
     }
 
@@ -78,7 +106,7 @@ object Sources {
     private fun day(ms: Long, pattern: String = "yyyy-MM-dd") =
         java.text.SimpleDateFormat(pattern, java.util.Locale.US).format(java.util.Date(ms))
 
-    private fun remember(c: Context, url: String) {
+    private fun remember(c: Context, url: String, kind: String) {
         val p = prefs(c)
         val now = System.currentTimeMillis()
         val o = JSONObject().put("url", url).put("added", day(now))
@@ -94,6 +122,7 @@ object Sources {
             name = "MAC " + p.getString("mac", "")
         }
         o.put("name", name)
+        if (url != "mac:portal" && url != "file:own") o.put("kind", kind)
         fun same(x: JSONObject) = url != "file:own" && x.optString("url") == url && x.optString("mac") == o.optString("mac")
         keep(c, saved(c).filterNot { same(it) } + o)
         expiry(c, url, o.optString("mac"))
@@ -121,7 +150,7 @@ object Sources {
         listOf("url", "file", "portal", "mac", "added").joinToString("|") { o.optString(it) }.hashCode().toString()
 
     private fun listJson(c: Context) = org.json.JSONArray(saved(c).reversed().map {
-        val o = JSONObject(it.toString()).put("id", id(it))
+        val o = JSONObject(it.toString()).put("id", id(it)).put("kind", kind(it)).put("from", from(it))
         daysLeft(it.optString("expires"), System.currentTimeMillis())?.let { d -> o.put("left", d) }
         o
     }).toString()
@@ -357,7 +386,7 @@ object Sources {
     fun xtream(a: Activity, done: () -> Unit) {
         reload = done
         form(a, "Xtream Codes", listOf("http://server:port", "Username", "Password")) { v ->
-            use(a, "${http(v[0])}/get.php?username=${Uri.encode(v[1])}&password=${Uri.encode(v[2])}&type=m3u_plus&output=ts")
+            use(a, "${http(v[0])}/get.php?username=${Uri.encode(v[1])}&password=${Uri.encode(v[2])}&type=m3u_plus&output=ts", true)
         }
     }
 
@@ -540,7 +569,8 @@ object Sources {
         val ok = if (mp.size == 3 && mp[0] == "MAC") {
             prefs(a).edit().putString("portal", mp[1]).putString("mac", mp[2].uppercase()).apply()
             use(a, "mac:portal"); true
-        } else if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
+        } else if (mp.size == 2 && mp[0] == "XTREAM") { use(a, mp[1], true); true }
+        else if (text.startsWith("http", true)) { use(a, text); true } else save(a, text)
         send("200 OK", "text/plain", if (ok) "نێردرا، سەیری تیڤی بکە" else "M3U یان لینک نییە")
     }
 
@@ -555,11 +585,14 @@ input{direction:ltr;-webkit-user-select:text;user-select:text}.go{background:#FF
 <button onclick="show(3)">فایلی M3U</button><form><input type=file required><button class=go>ناردن</button><button type=reset>سڕینەوە</button></form>
 <p id=s></p><h3>پلەیلیستەکانم</h3><div id=pl></div></main>
 <script>var F=document.forms;
+// Words pasted along with a get.php link are taken out at once: only the link stays in the box.
+document.addEventListener('input',function(e){var i=e.target;if(i.type=='file'||i.value.indexOf('/get.php?')<0)return;
+var m=i.value.match(/(https?:[/][/])?[!-~]*[/]get[.]php[?][!-~]*/i);if(m&&m[0]!=i.value)i.value=m[0]});
 function show(n){for(var i=0;i<F.length;i++)F[i].style.display=i==n?'block':'none'}
 function web(u){u=u.trim();return (/^http/i.test(u)?u:'http://'+u).replace(/[/]+${'$'}/,'')}
 [].forEach.call(F,function(f,n){f.onsubmit=async function(e){e.preventDefault();var v=f.querySelectorAll('input'),x;
 if(n==0)x=web(v[0].value);
-if(n==1)x=web(v[0].value)+'/get.php?username='+encodeURIComponent(v[1].value.trim())+'&password='+encodeURIComponent(v[2].value.trim())+'&type=m3u_plus&output=ts';
+if(n==1)x='XTREAM\n'+web(v[0].value)+'/get.php?username='+encodeURIComponent(v[1].value.trim())+'&password='+encodeURIComponent(v[2].value.trim())+'&type=m3u_plus&output=ts';
 if(n==2)x='MAC\n'+web(v[0].value)+'\n'+v[1].value.trim();
 if(n==3)x=await v[0].files[0].text();
 s.textContent='...';try{var r=await fetch(location.href,{method:'POST',body:x});s.textContent=await r.text();setTimeout(load,500)}catch(err){s.textContent='نەگەیشتە تیڤی، دووبارە هەوڵ بدە'}}})
@@ -568,7 +601,7 @@ function el(t,txt,p){var e=document.createElement(t);if(txt)e.textContent=txt;p.
 async function load(){var box=document.getElementById('pl');try{var list=JSON.parse(await send('LIST'))}catch(e){box.textContent='نەگەیشتە تیڤی';return}
 box.textContent='';if(!list.length)el('p','هیچ پلەیلیستێک زیاد نەکراوە',box);
 list.forEach(function(o){var c=el('div','',box);c.style.cssText='margin-top:16px;border-top:1px solid #fff5;padding-top:8px';
-el('b',o.name,c);el('p','زیادکراوە: '+o.added,c);el('p',o.expires?'بەسەرچوون: '+o.expires+' · '+(o.left<0?'بەسەرچووە':o.left+' ڕۆژ ماوە'):'بەسەرچوون: نەزانراو',c);
+el('b',o.name,c);el('p','جۆر: '+o.kind,c);if(o.from)el('p','سەرچاوە: '+o.from,c);el('p','زیادکراوە: '+o.added,c);el('p',o.expires?'بەسەرچوون: '+o.expires+' · '+(o.left<0?'بەسەرچووە':o.left+' ڕۆژ ماوە'):'بەسەرچوون: نەزانراو',c);
 var ed=el('button','دەستکاری',c),del=el('button','سڕینەوە',c),f=el('div','',c);
 function field(v,h){var i=el('input','',f);i.value=v||'';i.placeholder=h;i.autocapitalize='off';i.spellcheck=false;return i}
 ed.onclick=function(){if(f.firstChild){f.textContent='';return}
