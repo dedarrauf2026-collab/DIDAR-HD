@@ -29,6 +29,7 @@ class VodRail(private val a: Activity, private val pick: (String) -> Unit) {
     private val box = LinearLayout(a)
     private val tabs = ArrayList<Pair<String, TextView>>()
     private var now = HOME
+    private var made = emptyList<Pair<String, String>>()
     private fun dp(v: Float) = (v * a.resources.displayMetrics.density).toInt()
 
     init {
@@ -48,6 +49,7 @@ class VodRail(private val a: Activity, private val pick: (String) -> Unit) {
         val had = tabs.firstOrNull { it.second.hasFocus() }?.first
         box.removeAllViews()
         tabs.clear()
+        made = parts()
         val logo = ImageView(a)
         logo.setImageResource(R.drawable.logo_h)
         box.addView(logo, LinearLayout.LayoutParams(dp(40f), dp(40f)).also { it.bottomMargin = dp(10f) })
@@ -73,13 +75,18 @@ class VodRail(private val a: Activity, private val pick: (String) -> Unit) {
     // "k" is the part open now; the categories are made again when the server has sent others.
     fun paint(k: String) {
         now = k
-        if (parts() != tabs.map { it.first to it.second.text.toString() }) fill()
+        if (parts() != made) fill()
         colours()
+        // The open section is kept in sight in the menu.
+        tabs.firstOrNull { it.first == k }?.second?.let { t -> view.post { view.smoothScrollTo(0, (t.top - view.height / 2).coerceAtLeast(0)) } }
     }
 
     private fun colours() {
         for ((k, t) in tabs) {
             val on = k == now
+            // ✅ stays on the section that is open.
+            val n = made.firstOrNull { it.first == k }?.second ?: ""
+            t.text = if (on && k != HOME && k != FIND) "✅ $n" else n
             t.setTextColor(if (on) 0xFF0A1A44.toInt() else if (t.hasFocus()) Color.WHITE else 0xFF8EA2D6.toInt())
             t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             val d = a.resources.displayMetrics.density

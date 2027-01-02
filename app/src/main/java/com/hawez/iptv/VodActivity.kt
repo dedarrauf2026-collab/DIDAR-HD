@@ -53,6 +53,22 @@ class VodActivity : AppCompatActivity() {
     private val PER = 48
     private var page = 0
     private var pageOf = ""
+    // VOD opens on a section, so that films are there at once: the one chosen last, else the first of the user's.
+    private var picked = false
+    private fun openSection() {
+        if (picked) return
+        val have = VodData.shown(this).map { it.cat }.toSet()
+        val ids = VodData.catsOf(this).map { it.id }.filter { it in have }
+        val last = getSharedPreferences("kurdtv", MODE_PRIVATE).getString("vod_part", "") ?: ""
+        val want = if (last in ids) last else ids.firstOrNull { it.startsWith("g:") } ?: ids.firstOrNull() ?: return
+        part = want
+        picked = want == last || want.startsWith("g:")
+    }
+    private fun choose(k: String) {
+        picked = true
+        if (k != VodRail.HOME && k != VodRail.FIND) getSharedPreferences("kurdtv", MODE_PRIVATE).edit().putString("vod_part", k).apply()
+        show(k)
+    }
 
     private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
     private fun text(s: String, sp: Float, c: Int = Color.WHITE, bold: Boolean = false): TextView {
@@ -73,7 +89,7 @@ class VodActivity : AppCompatActivity() {
         val root = FrameLayout(this)
         root.background = GradientDrawable(GradientDrawable.Orientation.TR_BL, intArrayOf(0xFF0E1E48.toInt(), 0xFF060E26.toInt(), 0xFF040A1C.toInt()))
         // The menu on the right.
-        rail = VodRail(this) { k -> if (k == VodRail.LIVE) VodLiveActivity.start(this) else if (k == VodRail.WEEK) VodWeek.show(this) else show(k) }
+        rail = VodRail(this) { k -> if (k == VodRail.LIVE) VodLiveActivity.start(this) else if (k == VodRail.WEEK) VodWeek.show(this) else choose(k) }
         root.addView(rail.view, FrameLayout.LayoutParams(dp(VodRail.WIDE), -1, Gravity.RIGHT))
         // The rows.
         scroll = ScrollView(this)
@@ -105,7 +121,7 @@ class VodActivity : AppCompatActivity() {
     private fun load(again: Boolean) {
         VodData.load(this, again, { l ->
             if (l.isEmpty()) { note.text = "هێشتا هیچ فیلم و زنجیرەیەک نییە"; note.visibility = View.VISIBLE; Fonts.fit(note) }
-            else show(part)
+            else { openSection(); show(part) }
         }, { why -> note.text = why; note.visibility = View.VISIBLE; Fonts.fit(note) })
     }
 

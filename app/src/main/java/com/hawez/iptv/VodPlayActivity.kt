@@ -1,5 +1,6 @@
 package com.hawez.iptv
 
+import android.media.AudioManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -321,13 +322,19 @@ class VodPlayActivity : AppCompatActivity() {
         }
         if (c != -1) { if (e.repeatCount == 0 && !bar.press(c)) show(); return true }
         when (e.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { move(e, -1); return true }
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { move(e, 1); return true }
+            // Full screen: ◀ ▶ is the volume. With the picture small over the bar: back and forward.
+            KeyEvent.KEYCODE_DPAD_LEFT -> { if (bar.open) move(e, -1) else volume(AudioManager.ADJUST_LOWER); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { move(e, -1); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (bar.open) move(e, 1) else volume(AudioManager.ADJUST_RAISE); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { move(e, 1); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { if (e.repeatCount == 0) { if (inIntro()) skip() else toggle() }; return true }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { show(); return true }
         }
         return super.dispatchKeyEvent(e)
     }
+
+    private fun volume(way: Int) =
+        (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, way, AudioManager.FLAG_SHOW_UI)
 
     override fun onPause() {
         super.onPause()
