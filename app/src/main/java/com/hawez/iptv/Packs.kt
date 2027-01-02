@@ -1,8 +1,22 @@
 package com.hawez.iptv
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 
 // «بەشەکانم»: of a big list, only the categories the user ticks are shown. The list itself is kept whole,
 // so the choice can be changed later.
@@ -48,15 +62,109 @@ object Packs {
             done()
         }
         open = true
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("کام بەشەکانت دەوێت؟")
-            .setMultiChoiceItems(names, on) { _, i, v -> on[i] = v }
-            .setPositiveButton("پاشەکەوت") { _, _ ->
-                // Nothing ticked at all: everything is shown.
-                save(if (on.none { it }) emptySet() else groups.filterIndexed { i, _ -> !on[i] }.toSet())
+        show(a, names, on) { all ->
+            // Nothing ticked at all: everything is shown.
+            save(if (all || on.none { it }) emptySet() else groups.filterIndexed { i, _ -> !on[i] }.toSet())
+        }
+    }
+
+    // A wide window in the colours of the app, as the receiver menu (ReceiverMenu.kt): a navy window, a blue
+    // title bar with a yellow line under it, and the row under the remote in yellow.
+    private fun show(a: Activity, names: Array<String>, on: BooleanArray, done: (Boolean) -> Unit) {
+        val dm = a.resources.displayMetrics
+        val dp = dm.density
+        fun px(v: Float) = (v * dp).toInt()
+        val yellow = Color.parseColor("#FFD400")
+        val ink = Color.parseColor("#0A1A44")
+        fun text(s: String, sp: Float, col: Int = Color.WHITE) = TextView(a).also {
+            it.text = s
+            it.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+            it.setTextColor(col)
+            it.gravity = Gravity.CENTER_VERTICAL
+            Fonts.fit(it)
+        }
+        fun round(col: Int, r: Float, edge: Int) = GradientDrawable().also {
+            it.setColor(col); it.cornerRadius = r * dp; it.setStroke(px(1f), edge)
+        }
+        // Yellow with dark words when the remote is on it.
+        fun pick(v: LinearLayout, words: List<TextView>, go: () -> Unit) {
+            val s = StateListDrawable()
+            s.addState(intArrayOf(android.R.attr.state_focused), round(yellow, 10f, Color.WHITE))
+            s.addState(intArrayOf(), round(0x12FFFFFF, 10f, 0x4078AAFF))
+            v.background = s
+            v.isFocusable = true
+            v.isClickable = true
+            v.setOnFocusChangeListener { _, has -> for (w in words) w.setTextColor(if (has) ink else Color.WHITE) }
+            v.setOnClickListener { go() }
+        }
+
+        val d = Dialog(a)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val win = LinearLayout(a)
+        win.orientation = LinearLayout.VERTICAL
+        win.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        win.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xF70E1E48.toInt(), 0xFA060E26.toInt())).also {
+            it.cornerRadius = 16 * dp; it.setStroke(px(1f), 0x5978AAFF)
+        }
+        win.clipToOutline = true
+        val bar = text("📂 کام بەشەکانت دەوێت؟", 18f)
+        bar.setPadding(px(18f), 0, px(18f), 0)
+        bar.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#2A5BD7"), Color.parseColor("#173A9A")))
+        win.addView(bar, LinearLayout.LayoutParams(-1, px(46f)))
+        win.addView(View(a).also { it.setBackgroundColor(yellow) }, LinearLayout.LayoutParams(-1, px(2f)))
+
+        // Two columns on a TV, one on a phone.
+        val cols = if (dm.widthPixels / dp >= 600) 2 else 1
+        val list = LinearLayout(a)
+        list.orientation = LinearLayout.VERTICAL
+        list.setPadding(px(14f), px(8f), px(14f), px(8f))
+        var first: View? = null
+        for (k in names.indices step cols) {
+            val line = LinearLayout(a)
+            for (c in 0 until cols) {
+                val i = k + c
+                val row = LinearLayout(a)
+                val lp = LinearLayout.LayoutParams(0, px(40f), 1f).also { if (c > 0) it.marginStart = px(10f) }
+                if (i >= names.size) { line.addView(row, lp); continue }
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(px(12f), 0, px(12f), 0)
+                val mark = text(if (on[i]) "✅" else "⬜", 16f)
+                val name = text(names[i], 15f)
+                name.maxLines = 1
+                name.ellipsize = TextUtils.TruncateAt.END
+                row.addView(mark)
+                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = px(10f) })
+                pick(row, listOf(name)) { on[i] = !on[i]; mark.text = if (on[i]) "✅" else "⬜" }
+                if (first == null) first = row
+                line.addView(row, lp)
             }
-            .setNeutralButton("هەموو بەشەکان") { _, _ -> save(emptySet()) }
-            .setOnDismissListener { open = false }
-            .show()
+            list.addView(line, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = px(5f) })
+        }
+        val scroll = ScrollView(a)
+        scroll.addView(list)
+        win.addView(scroll, LinearLayout.LayoutParams(-1, (dm.heightPixels * .62f).toInt()))
+
+        val foot = LinearLayout(a)
+        foot.setPadding(px(14f), px(8f), px(14f), px(10f))
+        foot.setBackgroundColor(0x59000000)
+        for ((label, all) in listOf("💾 پاشەکەوت" to false, "هەموو بەشەکان" to true)) {
+            val b = LinearLayout(a)
+            b.gravity = Gravity.CENTER
+            val t = text(label, 16f)
+            b.addView(t)
+            pick(b, listOf(t)) { d.dismiss(); done(all) }
+            foot.addView(b, LinearLayout.LayoutParams(0, px(42f), 1f).also { if (all) it.marginStart = px(10f) })
+        }
+        win.addView(foot, LinearLayout.LayoutParams(-1, -2))
+
+        val outer = FrameLayout(a)
+        outer.setBackgroundColor(0x8C000008.toInt())
+        outer.addView(win, FrameLayout.LayoutParams((dm.widthPixels * .92f).toInt(), -2, Gravity.CENTER))
+        d.setContentView(outer)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.setOnDismissListener { open = false }
+        d.show()
+        d.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        first?.requestFocus()
     }
 }
