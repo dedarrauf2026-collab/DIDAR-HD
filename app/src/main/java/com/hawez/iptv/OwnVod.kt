@@ -14,7 +14,7 @@ object OwnVod {
     @Volatile private var listed: List<VodItem> = emptyList()
     @Volatile private var builtIn: List<VodItem> = emptyList()
     // One film or series once, wherever it came from.
-    val items: List<VodItem> get() = (own + listed + builtIn).distinctBy { if (it.series) "s:" + it.title else it.src }
+    val items: List<VodItem> get() = (builtIn + own + listed).distinctBy { if (it.series) "s:" + it.title else it.src }
     @Volatile private var from = ""
     private val main = Handler(Looper.getMainLooper())
     private val film = listOf(".mp4", ".mkv", ".avi", ".mov")
