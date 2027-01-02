@@ -76,3 +76,36 @@ class LinkTurn(private val links: List<String>) {
         return true
     }
 }
+
+// As the app opens, the DIDAR mark waits in the middle of the black screen, and slides to its corner
+// when the first channel is opened.
+object Intro {
+    private var mark: View? = null
+    private var waiting = false
+
+    fun centre(v: View) {
+        waiting = true
+        v.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val p = v.parent as? View
+                if (waiting && (p == null || v.width == 0)) return true
+                v.viewTreeObserver.removeOnPreDrawListener(this)
+                if (!waiting || p == null) return true
+                v.translationX = p.width / 2f - (v.left + v.width / 2f)
+                v.translationY = p.height / 2f - (v.top + v.height / 2f)
+                v.scaleX = 3f
+                v.scaleY = 3f
+                mark = v
+                // No channel after this long: it goes to its corner all the same.
+                v.postDelayed({ corner() }, 15_000L)
+                return true
+            }
+        })
+    }
+
+    fun corner() {
+        waiting = false
+        mark?.animate()?.translationX(0f)?.translationY(0f)?.scaleX(1f)?.scaleY(1f)?.setDuration(900)?.start()
+        mark = null
+    }
+}

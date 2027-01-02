@@ -111,6 +111,7 @@ class MainActivity : PlayerScreen() {
 
         fullscreen = !phone.start() && hasSource()
         panel.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        if (savedInstanceState == null && fullscreen) Intro.centre(findViewById(R.id.watermark))
 
         if (hasSource()) { load(true); DeviceForm.ask(this) } else Setup.after(this) { DeviceForm.ask(this); join() }
         Still.start(this)
@@ -299,7 +300,6 @@ class MainActivity : PlayerScreen() {
         val live = OwnVod.take(Packs.keep(this, ch))
         // Only the categories chosen by the user (Packs.kt).
         Packs.all = ch
-        if (Packs.needed(this, ch)) window.decorView.post { choosePacks() }
         original = live
         Fresh.learn(this, live)
         master = ChannelOrder.apply(orderFile, Profiles.allowed(this, live))
@@ -426,6 +426,7 @@ class MainActivity : PlayerScreen() {
     fun playChannel(c: Channel) {
         Quick.drop()
         if (!Lock.pass(this, c) { playChannel(c) }) return
+        Intro.corner()
         if (playing != null && playing?.url != c.url) prev = playing
         playing = c
         prefs().edit().putString("last", c.url).apply()
