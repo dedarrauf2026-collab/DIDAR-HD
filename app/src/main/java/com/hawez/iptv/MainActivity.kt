@@ -295,7 +295,11 @@ class MainActivity : PlayerScreen() {
 
     internal fun setData(ch: List<Channel>) {
         // Films and series are not channels: they go to DIDAR VOD (OwnVod.kt).
-        val live = OwnVod.take(ch)
+        // Films too: what is unticked goes neither to the channels nor to VOD.
+        val live = OwnVod.take(Packs.keep(this, ch))
+        // Only the categories chosen by the user (Packs.kt).
+        Packs.all = ch
+        if (Packs.needed(this, ch)) window.decorView.post { choosePacks() }
         original = live
         Fresh.learn(this, live)
         master = ChannelOrder.apply(orderFile, Profiles.allowed(this, live))
@@ -310,6 +314,11 @@ class MainActivity : PlayerScreen() {
         if (live.isEmpty() && fullscreen) setFullscreen(false)
         // The guide is read when the picture is there.
         window.decorView.postDelayed({ Epg.load(M3u.epgUrl, live) }, 5000)
+    }
+
+    fun choosePacks() = Packs.ask(this) {
+        if (editMode) exitEdit()
+        setData(Packs.all)
     }
 
     fun rebuild() {

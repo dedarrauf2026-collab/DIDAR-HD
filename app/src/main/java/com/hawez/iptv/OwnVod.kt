@@ -49,17 +49,19 @@ object OwnVod {
         val url = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE).getString("url", "") ?: ""
         if (url != "file:own" && url != "mac:portal" && !url.startsWith("http")) { own = emptyList(); from = ""; return }
         val p = c.getSharedPreferences("kurdtv", Context.MODE_PRIVATE)
-        val key = if (url == "mac:portal") url + p.getString("portal", "") + p.getString("mac", "") else url
+        val off = Packs.off(c)
+        // Another choice of categories: the films are read again.
+        val key = (if (url == "mac:portal") url + p.getString("portal", "") + p.getString("mac", "") else url) + off.hashCode()
         if (key == from && !again && url != "file:own") { done(); return }
         val app = c.applicationContext
         Thread {
             try {
-                val l = if (url == "mac:portal") Sources.vod(app) else if (url == "file:own") File(app.filesDir, "own.m3u").bufferedReader().use { parse(it.lineSequence()) }
+                val l = if (url == "mac:portal") Sources.vod(app) else if (url == "file:own") File(app.filesDir, "own.m3u").bufferedReader().use { parse(it.lineSequence(), off = off) }
                 else {
                     val h = URL(url).openConnection() as HttpURLConnection
                     h.connectTimeout = 15_000
                     h.readTimeout = 60_000
-                    try { h.inputStream.bufferedReader().use { parse(it.lineSequence()) } } finally { h.disconnect() }
+                    try { h.inputStream.bufferedReader().use { parse(it.lineSequence(), off = off) } } finally { h.disconnect() }
                 }
                 own = l
                 from = key
@@ -70,14 +72,14 @@ object OwnVod {
 
     private class Found(val name: String, val logo: String, val url: String, val cat: String)
 
-    private fun parse(lines: Sequence<String>, cat: String = "ownfilm"): List<VodItem> {
+    private fun parse(lines: Sequence<String>, cat: String = "ownfilm", off: Set<String> = emptySet()): List<VodItem> {
         val found = ArrayList<Found>()
         var info = ""
         for (raw in lines) {
             val s = raw.trim()
             if (s.startsWith("#EXTINF")) { info = s; continue }
             if (s.isEmpty() || s.startsWith("#") || info.isEmpty()) continue
-            if (isFilm(s)) {
+            if (isFilm(s) && info.substringAfter("group-title=\"", "").substringBefore('"') !in off) {
                 val name = info.substringAfterLast("\",", info.substringAfter(',')).trim()
                 val logo = info.substringAfter("tvg-logo=\"", "").substringBefore('"')
                 val g = catOf(info.substringAfter("group-title=\"", "").substringBefore('"'))

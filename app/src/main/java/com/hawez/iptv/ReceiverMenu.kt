@@ -234,6 +234,7 @@ class ReceiverMenu(
         val (d, body) = window("🧰 ئامرازەکان", "Tools", listOf(Color.parseColor("#22BB22") to "OK کردن", Color.parseColor("#E33333") to "BACK گەڕانەوە"), .62f)
         val cache = size(a.cacheDir)
         val items = listOf(
+            Triple("📂", "بەشەکانم", "هەڵبژاردنی بەشەکانی کەناڵ") to { d.dismiss(); top?.dismiss(); a.choosePacks() },
             Triple("🔄", "دووبارە کردنەوەی ئەپ", "ئەپەکە دادەخرێت و دەکرێتەوە") to { restart(a) },
             Triple("🧹", "پاککردنەوەی Cache", String.format(Locale.US, "%.0f MB بەتاڵ دەکاتەوە", cache / 1_048_576.0)) to {
                 a.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
@@ -265,7 +266,7 @@ class ReceiverMenu(
             r.addView(text("◀", 16f))
             pick(r, listOf(name, sub), 12f, go)
             if (first == null) first = r
-            body.addView(r, LinearLayout.LayoutParams(-1, px(40f)).also { it.topMargin = px(3f) })
+            body.addView(r, LinearLayout.LayoutParams(-1, px(36f)).also { it.topMargin = px(3f) })
         }
         show(d)
         first?.requestFocus()

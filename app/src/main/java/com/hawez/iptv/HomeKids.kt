@@ -63,7 +63,7 @@ object HomeKids {
         val chosen = prefs(c).getStringSet("kids_channels", null) ?: return tv.filter { ch -> WORDS.any { ch.group.contains(it, true) || ch.name.contains(it, true) } }
         return tv.filter { it.url in chosen }
     }
-    private fun read(a: HomeActivity) = try { M3u.parse(File(a.filesDir, "playlist.m3u").readText(), a.getString(R.string.other_group)).filterNot { OwnVod.isFilm(it.url) } } catch (_: Exception) { emptyList() }
+    private fun read(a: HomeActivity) = try { M3u.parse(File(a.filesDir, "playlist.m3u").readText(), a.getString(R.string.other_group)).filterNot { OwnVod.isFilm(it.url) }.let { Packs.keep(a, it) } } catch (_: Exception) { emptyList() }
 
     fun enter(a: HomeActivity) {
         val p = prefs(a)
